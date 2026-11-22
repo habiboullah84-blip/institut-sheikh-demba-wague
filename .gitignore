@@ -1,0 +1,13 @@
+# fichiers de travail et sensibles : ne jamais publier
+.env
+.env.*
+*.key
+*.pem
+*token*
+*secret*
+node_modules/
+*.png
+*.js.bak
+check*.js
+calprobe.html
+sqprobe.html

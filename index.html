@@ -1,4 +1,93 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><!-- ===== Firebase (Firestore + connexion e-mail) : remplace le service intégré de Claude ===== -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+(function(){
+  var firebaseConfig={
+    apiKey:"AIzaSyBPoS4d6cbxjJ0Ek7buvuTo2YlabPDOIUQ",
+    authDomain:"waguelah-33521.firebaseapp.com",
+    projectId:"waguelah-33521",
+    storageBucket:"waguelah-33521.firebasestorage.app",
+    messagingSenderId:"403820497031",
+    appId:"1:403820497031:web:641f1dbf97dcd3520d9022"
+  };
+  firebase.initializeApp(firebaseConfig);
+  var auth=firebase.auth();
+  var fs=firebase.firestore();
+
+  function showLogin(){
+    if(document.getElementById('fbLogin'))return;
+    var d=document.createElement('div');
+    d.id='fbLogin';
+    d.setAttribute('style','position:fixed;inset:0;background:#0b3d26;display:flex;align-items:center;justify-content:center;z-index:99999;font-family:sans-serif;direction:rtl;padding:16px;box-sizing:border-box');
+    d.innerHTML='<form id="fbForm" style="background:#fff;padding:24px;border-radius:14px;width:min(92vw,360px);display:grid;gap:10px;box-sizing:border-box">'+
+      '<h2 style="margin:0 0 6px;color:#0b3d26;font-size:20px">تسجيل الدخول</h2>'+
+      '<input id="fbE" type="email" placeholder="البريد الإلكتروني" required autocomplete="username" style="padding:12px;font-size:16px;border:1px solid #ccc;border-radius:10px">'+
+      '<input id="fbP" type="password" placeholder="كلمة المرور" required autocomplete="current-password" style="padding:12px;font-size:16px;border:1px solid #ccc;border-radius:10px">'+
+      '<button style="padding:12px;background:#1F7A52;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:700">دخول</button>'+
+      '<small id="fbErr" style="color:#b4312a;min-height:16px"></small></form>';
+    document.body.appendChild(d);
+    document.getElementById('fbForm').onsubmit=function(e){
+      e.preventDefault();
+      auth.signInWithEmailAndPassword(document.getElementById('fbE').value.trim(),document.getElementById('fbP').value)
+        .then(function(){d.remove();})
+        .catch(function(){document.getElementById('fbErr').textContent='تعذّر الدخول: تحقق من البريد وكلمة المرور.';});
+    };
+  }
+
+  // ينتظر حتى يكون المستخدم مسجّلًا، ويعرض شاشة الدخول إن لم يكن كذلك
+  function waitSignedIn(){
+    return new Promise(function(resolve){
+      var off=auth.onAuthStateChanged(function(u){
+        if(u){off();resolve(u);}
+        else{ if(document.body)showLogin(); else document.addEventListener('DOMContentLoaded',showLogin); }
+      });
+    });
+  }
+
+  // نفس شكل الواجهة التي يستخدمها التطبيق: collection(name).doc(id).get/set/update/delete و onSnapshot
+  var clean=function(d){return JSON.parse(JSON.stringify(d||{}));};
+  function docRef(ref){
+    return {
+      get:function(){return ref.get().then(function(s){return {exists:s.exists,data:function(){return s.data();}};});},
+      set:function(d){return ref.set(clean(d));},
+      update:function(d){return ref.update(clean(d));},
+      delete:function(){return ref.delete();}
+    };
+  }
+  var DB={
+    collection:function(name){
+      var col=fs.collection(name);
+      return {
+        doc:function(id){return docRef(col.doc(String(id)));},
+        onSnapshot:function(cb){
+          return col.onSnapshot(function(s){
+            cb({docs:s.docs.map(function(d){return {id:d.id,exists:d.exists,data:function(){return d.data();}};})});
+          },function(err){console.error('Firestore:',err);});
+        }
+      };
+    }
+  };
+  var USER={
+    id:async function(){var u=auth.currentUser;return u?u.email:'';},
+    can:async function(){return true;},
+    isOwner:async function(){return true;},
+    canEdit:async function(){return true;},
+    profiles:async function(){return {};},
+    search:async function(){return [];}
+  };
+
+  window.claude={
+    use:function(name){
+      if(name==='db')return waitSignedIn().then(function(){return DB;});
+      if(name==='user')return waitSignedIn().then(function(){return USER;});
+      return Promise.resolve(null); // التنزيل: يستعمل الطريقة العادية للمتصفح
+    }
+  };
+})();
+</script>
+</head><body>
 <title>الأصل معهد الشيخ دمبا واقي للدرسات الإسلامية 2-26</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@600;700&family=Amiri:wght@400;700&family=Playfair+Display:wght@500;700&display=swap">

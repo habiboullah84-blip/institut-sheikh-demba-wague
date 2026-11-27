@@ -1422,6 +1422,10 @@ html{scroll-behavior:smooth}
 .an-row .an-bar{height:9px}
 @media (max-width:760px){.an-two{grid-template-columns:minmax(0,1fr)}.an-card>b{font-size:21px}}
 @media (prefers-reduced-motion: reduce){.an-wrap,.an-col i,.an-bar i{animation:none!important;transition:none!important}}
+.subj-list{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.subj-item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.subj-item input{flex:1 1 180px;min-width:0;padding:8px 10px;border:1px solid var(--line-2);border-radius:10px;font:inherit}
+.subj-acts{display:flex;gap:6px;flex-wrap:wrap}
 </style>
 
 <div id="app" dir="rtl" lang="ar"></div>
@@ -1747,7 +1751,7 @@ let CLASSES=[
  {id:'c6',ar:'حفظ القرآن الكريم',fr:'Mémorisation du Coran',fee:50000}
 ];
 let DEFAULT_CLASSES=CLASSES.map(c=>({...c}));
-const SUBJECTS=[['quran','القرآن الكريم'],['tajwid','التجويد'],['fiqh','الفقه المالكي'],['arabic','اللغة العربية'],['french','الفرنسية']];
+let SUBJECTS=[['quran','القرآن الكريم'],['tajwid','التجويد'],['fiqh','الفقه المالكي'],['arabic','اللغة العربية'],['french','الفرنسية']];
 const EXP_CATS=['رواتب ومكافآت','الكهرباء والماء','الإيجار','الصيانة','اللوازم الدراسية','الطعام','النقل','أخرى'];
 const PAY_METHODS=['نقدًا','Orange Money','Moov Money','تحويل بنكي'];
 const COLS=['guardians','closings','classes','feeTypes','students','payments','attendance','results','staff','hr','announcements','charges','feelog','expenses','income','settings','rooms','journal'];
@@ -2728,12 +2732,38 @@ function vResults(){
   banner()+msgHtml()+
   '<section class="card res-top"><div class="row"><label class="f">القسم<select data-change="resCls">'+CLASSES.map(x=>'<option value="'+x.id+'"'+(x.id===c.id?' selected':'')+'>'+esc(t(x.ar,x.fr))+'</option>').join('')+'</select></label></div>'+
   (list.length?'<div class="res-prog"><div class="stripe" style="justify-content:space-between"><span>أدخلتَ نتائج <b class="num" id="res-done">'+done+'</b> من <b class="num">'+list.length+'</b> طالبًا</span><b class="num" id="res-pct">'+pct+'%</b></div><div class="bar" role="img" aria-label="نسبة الإدخال '+pct+'%"><i id="res-bar" style="width:'+pct+'%"></i></div></div>':'')+
-  '</section>'+fill+
+  '</section>'+subjMgrHtml()+fill+
   '<section class="card res-list-card">'+body+'</section>'+
   resExtraHtml(c,list)+
   '<span class="note">أدخل العلامة من 0 إلى 20 وتُحفظ تلقائيًا، وزر Enter ينقلك إلى المادة التالية. القبول عند معدل 10 فأكثر، ويظهر القرار بعد اكتمال المواد الخمس.</span>';
 }
 
+// ---------- إدارة المواد الدراسية ----------
+let subjEdit=null, subjDelK=null;
+function subjMgrHtml(){
+  const n=SUBJECTS.length;
+  const rows=SUBJECTS.map(([k,l],i)=>{
+    if(subjEdit===k)return '<div class="subj-item"><input id="subjEd" type="text" value="'+esc(l)+'" aria-label="اسم المادة"><span class="subj-acts"><button class="primary" data-act="subjSave" data-k="'+esc(k)+'">حفظ</button><button data-act="subjCancel">إلغاء</button></span></div>';
+    const del=subjDelK===k
+      ?'<button class="primary" data-act="subjDelYes" data-k="'+esc(k)+'"'+dis()+'>تأكيد الحذف</button><button data-act="subjCancel">إلغاء</button>'
+      :'<button class="small" data-act="subjUp" data-k="'+esc(k)+'"'+(i===0?' disabled':'')+dis()+' aria-label="نقل للأعلى">▲</button>'+
+       '<button class="small" data-act="subjDown" data-k="'+esc(k)+'"'+(i===n-1?' disabled':'')+dis()+' aria-label="نقل للأسفل">▼</button>'+
+       '<button class="small" data-act="subjEdit" data-k="'+esc(k)+'"'+dis()+'>تعديل</button>'+
+       '<button class="small" data-act="subjDel" data-k="'+esc(k)+'"'+dis()+'>حذف</button>';
+    return '<div class="subj-item"><b>'+esc(l)+'</b><span class="subj-acts">'+del+'</span></div>';
+  }).join('');
+  return '<section class="card subj-mgr"><div class="dsum-head"><div><span class="dsum-kicker">المواد الدراسية</span><h2>إدارة المواد</h2></div></div>'+
+    '<span class="note">تظهر هذه المواد في النتائج والتعيين. الحذف لا يمسح العلامات المسجلة سابقًا.</span>'+
+    '<div class="subj-list">'+rows+'</div>'+
+    '<div class="res-fill-row"><label class="f">مادة جديدة<input id="subjNew" type="text" placeholder="مثال: الحديث الشريف"'+dis()+'></label><button class="primary" data-act="subjAdd"'+dis()+'>إضافة المادة</button></div></section>';
+}
+async function saveSubjects(list){
+  if(!canAddPeople())return denyPeople();
+  const ok=await guardedWrite('settings:subjects',()=>DB.collection('settings').doc('subjects').set({list,updatedAt:Date.now()}));
+  if(ok){SUBJECTS=list.map(x=>[x.k,x.ar]);setMsg('تم حفظ المواد.','ok');}
+  subjEdit=null;subjDelK=null;
+  render();
+}
 // بحث الحضور: بالاسم أو الرقم
 function attMatch(s){const q=attQ.trim().toLowerCase();return !q||String(s.name).toLowerCase().includes(q)||String(s.id).toLowerCase().includes(q);}
 // تحويل الطالب إلى قسم آخر
@@ -6696,6 +6726,27 @@ document.addEventListener('click',function(e){
     case 'selInvert': lastStuRows.forEach(s=>{if(stuSel.has(s.id))stuSel.delete(s.id);else stuSel.add(s.id);}); render(); break;
     case 'selGender': lastStuRows.filter(s=>(s.gender||'')===a.dataset.g).forEach(s=>stuSel.add(s.id)); render(); break;
     case 'resFilter': resFilter=a.dataset.f; render(); break;
+    case 'subjAdd': {
+      const v=(($('#subjNew')||{}).value||'').trim();
+      if(!v){setMsg('اكتب اسم المادة أولًا.','err');render();break;}
+      if(SUBJECTS.some(([,l])=>l===v)){setMsg('هذه المادة موجودة سابقًا.','err');render();break;}
+      saveSubjects(SUBJECTS.map(([k,ar])=>({k,ar})).concat([{k:'s'+Date.now().toString(36),ar:v}])); break;
+    }
+    case 'subjEdit': subjEdit=a.dataset.k; subjDelK=null; render(); break;
+    case 'subjCancel': subjEdit=null; subjDelK=null; render(); break;
+    case 'subjSave': {
+      const v=(($('#subjEd')||{}).value||'').trim(); const k=a.dataset.k;
+      if(!v){setMsg('اكتب اسم المادة.','err');render();break;}
+      saveSubjects(SUBJECTS.map(([kk,ar])=>({k:kk,ar:kk===k?v:ar}))); break;
+    }
+    case 'subjDel': subjDelK=a.dataset.k; subjEdit=null; render(); break;
+    case 'subjDelYes': { const k=a.dataset.k; saveSubjects(SUBJECTS.filter(x=>x[0]!==k).map(([kk,ar])=>({k:kk,ar}))); break; }
+    case 'subjUp': case 'subjDown': {
+      const arr=SUBJECTS.map(([k,ar])=>({k,ar})); const i=arr.findIndex(x=>x.k===a.dataset.k);
+      const j=a.dataset.act==='subjUp'?i-1:i+1;
+      if(i<0||j<0||j>=arr.length)break;
+      [arr[i],arr[j]]=[arr[j],arr[i]]; saveSubjects(arr); break;
+    }
     case 'resFill': resFill(); break;
     case 'selExport': exportSelected(); break;
     case 'selFound': selFound(); break;
@@ -6878,7 +6929,7 @@ function subscribe(){
   listen('classes',snap=>{const list=docsOf(snap);CLASSES=list.length?list.sort((a,b)=>(a.ord||0)-(b.ord||0)).map(c=>({id:c.id,ar:c.ar||'',fr:c.fr||c.ar||'',fee:Number(c.fee)||0,ord:c.ord||0})):DEFAULT_CLASSES.map(c=>({...c}));});
   listen('rooms',snap=>{D.rooms=docsOf(snap).sort((a,b)=>String(a.num).localeCompare(String(b.num),'ar',{numeric:true}));});
   listen('journal',snap=>{D.journal=docsOf(snap).sort((a,b)=>(b.at||0)-(a.at||0));});
-  listen('settings',snap=>{{const ad=docsOf(snap).find(x=>x.id==='assign');ASG=(ad&&ad.map)||{};TT=(ad&&ad.tt)||{};FIX=(ad&&ad.fix)||{};}const bxd=docsOf(snap).find(x=>x.id==='boxes');if(bxd&&Array.isArray(bxd.list)&&bxd.list.length)BOXES=bxd.list;const au=docsOf(snap).find(x=>x.id==='auth');AUTH={admin:au&&au.admin?au.admin:null};AUTH_LOADED=true;const pp=docsOf(snap).find(x=>x.id==='people');if(pp){PEOPLE=pp.list||[];PEOPLE_DOC=true;}const tc=docsOf(snap).find(x=>x.id==='teachers');if(tc)TCH={teachers:tc.teachers||[],tasks:tc.tasks||[]};const ac=docsOf(snap).find(x=>x.id==='accounting');if(ac)ACC={general:ac.general||{name:''},assistants:ac.assistants||(ac.assistant&&ac.assistant.name?[ac.assistant]:[]),tasks:ac.tasks||[]};const sp=docsOf(snap).find(x=>x.id==='supervision');if(sp)SUP={general:sp.general||{name:''},tasks:sp.tasks||[],assistants:sp.assistants||{}};const d=docsOf(snap).find(x=>x.id==='print');PS={...PS_DEFAULT,...(d||{})};const y=docsOf(snap).find(x=>x.id==='year');YEAR=y?{label:y.label||DEFAULT_YEAR.label,installments:(y.installments&&y.installments.length?y.installments:DEFAULT_YEAR.installments)}:DEFAULT_YEAR;});
+  listen('settings',snap=>{{const ad=docsOf(snap).find(x=>x.id==='assign');ASG=(ad&&ad.map)||{};TT=(ad&&ad.tt)||{};FIX=(ad&&ad.fix)||{};}const bxd=docsOf(snap).find(x=>x.id==='boxes');if(bxd&&Array.isArray(bxd.list)&&bxd.list.length)BOXES=bxd.list;const au=docsOf(snap).find(x=>x.id==='auth');AUTH={admin:au&&au.admin?au.admin:null};AUTH_LOADED=true;const pp=docsOf(snap).find(x=>x.id==='people');if(pp){PEOPLE=pp.list||[];PEOPLE_DOC=true;}const tc=docsOf(snap).find(x=>x.id==='teachers');if(tc)TCH={teachers:tc.teachers||[],tasks:tc.tasks||[]};const ac=docsOf(snap).find(x=>x.id==='accounting');if(ac)ACC={general:ac.general||{name:''},assistants:ac.assistants||(ac.assistant&&ac.assistant.name?[ac.assistant]:[]),tasks:ac.tasks||[]};const sp=docsOf(snap).find(x=>x.id==='supervision');if(sp)SUP={general:sp.general||{name:''},tasks:sp.tasks||[],assistants:sp.assistants||{}};const d=docsOf(snap).find(x=>x.id==='print');PS={...PS_DEFAULT,...(d||{})};const sj=docsOf(snap).find(x=>x.id==='subjects');if(sj&&Array.isArray(sj.list)&&sj.list.length)SUBJECTS=sj.list.map(x=>[x.k,x.ar]);const y=docsOf(snap).find(x=>x.id==='year');YEAR=y?{label:y.label||DEFAULT_YEAR.label,installments:(y.installments&&y.installments.length?y.installments:DEFAULT_YEAR.installments)}:DEFAULT_YEAR;});
 }
 
 async function init(){

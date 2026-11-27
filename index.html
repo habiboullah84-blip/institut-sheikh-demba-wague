@@ -1426,6 +1426,16 @@ html{scroll-behavior:smooth}
 .subj-item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .subj-item input{flex:1 1 180px;min-width:0;padding:8px 10px;border:1px solid var(--line-2);border-radius:10px;font:inherit}
 .subj-acts{display:flex;gap:6px;flex-wrap:wrap}
+.pin-dots{display:flex;justify-content:center;gap:14px;margin:18px 0 6px}
+.pin-dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--brand);background:transparent;transition:background .2s,transform .2s}
+.pin-dots i.on{background:var(--brand);transform:scale(1.1)}
+.pin-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:300px;margin:8px auto 0}
+.pin-pad>span{display:block}
+.pin-k{min-height:62px;border-radius:20px;border:1px solid var(--line-2);background:var(--surface);color:var(--fg);font-size:26px;font-weight:700;box-shadow:0 8px 18px -12px rgba(15,23,42,.45);cursor:pointer;padding:0}
+.pin-k:active{transform:scale(.95)}
+.pin-del{font-size:22px;color:var(--muted)}
+.pin-actions{justify-content:center;margin-top:18px;flex-wrap:wrap;gap:10px}
+.pin-actions button{min-width:130px;min-height:48px}
 .cls-merge-grid{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .cls-pick{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);cursor:pointer}
 </style>
@@ -5850,6 +5860,78 @@ async function hashPass(pw,saltHex){
 }
 async function mkPass(pw){const a=new Uint8Array(16);crypto.getRandomValues(a);const salt=bytesToHex(a);return {salt,hash:await hashPass(pw,salt)};}
 async function verifyPass(pw,rec){if(!rec||!rec.salt||!rec.hash)return false;return (await hashPass(pw,rec.salt))===rec.hash;}
+// ---------- قفل الجهاز: رمز PIN من 4 إلى 6 أرقام، وبصمة الإصبع إن دعمها الجهاز ----------
+const LOCK_KEY='madaris_lock';
+let LOCK=(()=>{try{return JSON.parse(localStorage.getItem(LOCK_KEY)||'null');}catch(e){return null;}})();
+let LOCK_OK=false, lockSetupOpen=false, pinBuf='', pinFirst='', pinMode='set1', pinErr='', pinFails=0;
+function saveLock(){try{localStorage.setItem(LOCK_KEY,JSON.stringify(LOCK));}catch(e){}}
+function lockConfigured(){return !!(LOCK&&LOCK.pin);}
+function lockSkipped(){try{return localStorage.getItem('madaris_lock_skip')==='1';}catch(e){return false;}}
+const bioOk=()=>!!(window.PublicKeyCredential&&navigator.credentials);
+const bytesToB64=b=>btoa(String.fromCharCode(...b));
+const b64ToBytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function lockPad(){
+  const keys=['1','2','3','4','5','6','7','8','9','','0','⌫'];
+  return '<div class="pin-pad">'+keys.map(k=>k===''?'<span></span>':k==='⌫'
+    ?'<button class="pin-k pin-del" data-act="pinDel" aria-label="حذف الرقم">⌫</button>'
+    :'<button class="pin-k" data-act="pinKey" data-d="'+k+'">'+k+'</button>').join('')+'</div>';
+}
+function pinDots(n){return '<div class="pin-dots" aria-label="'+n+' أرقام">'+[0,1,2,3,4,5].map(i=>'<i class="'+(i<n?'on':'')+'"></i>').join('')+'</div>';}
+function lockHtml(){
+  const hasBio=!!(LOCK&&LOCK.cred)&&bioOk();
+  return authShell(authBadge()+'<h1>فتح النظام</h1><p class="muted">أدخل رمز الجهاز'+(hasBio?' أو استخدم البصمة':'')+'</p>'+
+    pinDots(pinBuf.length)+(pinErr?'<div class="err" role="alert">'+esc(pinErr)+'</div>':'')+lockPad()+
+    '<div class="stripe pin-actions">'+(hasBio?'<button data-act="bioUnlock">فتح بالبصمة</button>':'')+
+    '<button class="primary" data-act="pinOk"'+(pinBuf.length>=4?'':' disabled')+'>دخول</button></div>'+
+    '<button class="small" data-act="lockUseLogin" style="margin-top:12px">الدخول بكلمة المرور</button>');
+}
+function lockSetupHtml(){
+  const step=pinMode==='set2'?'أعد إدخال الرمز للتأكيد':'اختر رمز PIN من 4 إلى 6 أرقام لفتح النظام على هذا الجهاز';
+  return authShell(authBadge()+'<h1>قفل الجهاز</h1><p class="muted">'+step+'</p>'+
+    pinDots(pinBuf.length)+(pinErr?'<div class="err" role="alert">'+esc(pinErr)+'</div>':'')+lockPad()+
+    '<div class="stripe pin-actions"><button class="primary" data-act="pinSetOk"'+(pinBuf.length>=4?'':' disabled')+'>'+(pinMode==='set2'?'تأكيد الرمز':'التالي')+'</button>'+
+    '<button class="small" data-act="lockSkip">لاحقًا</button></div>');
+}
+async function pinOk(){
+  if(!LOCK||!(await verifyPass(pinBuf,LOCK.pin))){
+    pinFails++; pinBuf='';
+    if(pinFails>=5){pinFails=0;LOCK_OK=false;return authLogout();}
+    pinErr='الرمز غير صحيح.'; return render();
+  }
+  pinFails=0; pinBuf=''; pinErr=''; LOCK_OK=true; render();
+}
+async function pinSetOk(){
+  if(pinMode==='set1'){pinFirst=pinBuf;pinBuf='';pinMode='set2';pinErr='';return render();}
+  if(pinBuf!==pinFirst){pinBuf='';pinFirst='';pinMode='set1';pinErr='الرمزان غير متطابقين، ابدأ من جديد.';return render();}
+  LOCK={...(LOCK||{}),pin:await mkPass(pinBuf)};
+  saveLock(); pinBuf=''; pinFirst=''; pinMode='set1'; pinErr=''; lockSetupOpen=false; LOCK_OK=true;
+  setMsg('تم تفعيل قفل الجهاز.','ok'); render();
+}
+async function bioReg(){
+  if(!bioOk()){setMsg('هذا المتصفح لا يدعم البصمة.','err');return render();}
+  try{
+    const cred=await navigator.credentials.create({publicKey:{
+      challenge:crypto.getRandomValues(new Uint8Array(32)),
+      rp:{name:'Institut Sheikh Demba'},
+      user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'device-lock',displayName:'فتح النظام'},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'},
+      timeout:60000}});
+    LOCK={...(LOCK||{}),cred:bytesToB64(new Uint8Array(cred.rawId))};
+    saveLock(); setMsg('تم تفعيل فتح النظام بالبصمة على هذا الجهاز.','ok');
+  }catch(e){setMsg('تعذّر تفعيل البصمة. تأكد من إعدادات الجهاز أو استخدم رمز PIN.','err');}
+  render();
+}
+async function bioUnlock(){
+  if(!LOCK||!LOCK.cred)return;
+  try{
+    await navigator.credentials.get({publicKey:{
+      challenge:crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials:[{type:'public-key',id:b64ToBytes(LOCK.cred)}],
+      userVerification:'required',timeout:60000}});
+    LOCK_OK=true; pinErr=''; render();
+  }catch(e){pinErr='تعذّر التحقق بالبصمة، أدخل رمز الجهاز.'; render();}
+}
 function authShell(inner){return '<div class="auth-wrap"><div class="auth-card">'+inner+'</div></div>';}
 function authBadge(){return '<img src="'+LOGO_SRC+'" alt="شعار معهد الشيخ دمبا واقي" style="width:96px;height:96px;border-radius:50%;display:block;margin:0 auto 12px;object-fit:cover"><div class="auth-badge">بوابة موحدة: الإدارة · الأساتذة · أولياء الأمور</div>';}
 function loginHtml(){
@@ -5928,7 +6010,7 @@ async function authLogin(){
     if(p&&await verifyPass(pw,p.pass)) who={role:'person',id:p.id,name:p.name};
   }
   if(!who){authFails++;if(authFails>=5){authUntil=Date.now()+30000;authFails=0;}authErr='بيانات الدخول غير صحيحة.';return render();}
-  authFails=0;authErr='';SESSION=who;
+  authFails=0;authErr='';SESSION=who;LOCK_OK=true;
   sessRemember=($('#authRemember')?$('#authRemember').checked:true);
   if(who.role==='person'){const p=peopleList().find(x=>x.id===who.id);const jr=p?personRoutes(p):[];route='mydash';}
   saveSession();render();
@@ -6031,6 +6113,8 @@ function authGate(){
   if(!AUTH_LOADED)return authShell(authBadge()+'<p class="muted" role="status">جارٍ تحميل البوابة…</p>');
   if(authRec)return recShowHtml();
   if(!SESSION)return AUTH.admin?(authMode==='forgot'?forgotHtml():loginHtml()):setupHtml();
+  if(SESSION&&lockConfigured()&&!LOCK_OK)return lockHtml();
+  if(SESSION&&(lockSetupOpen||(!lockConfigured()&&!lockSkipped())))return lockSetupHtml();
   if(pwOpen)return pwPageHtml();
   if(SESSION.role==='admin')return null;
   const p=personNow();
@@ -6059,7 +6143,7 @@ function render(){
   app.className=(VIEW_MODE==='auto'?'':'vm-'+VIEW_MODE)+(STAFF_MODE?' staff-mode':'');
   app.innerHTML='<aside class="side'+(menuOpen?' open':'')+'">'+navHtml()+'</aside>'+(menuOpen?'<div class="scrim" data-act="menu"></div>':'')+
     '<main class="main" id="view" tabindex="-1">'+
-    '<div class="topbar"><span class="pill tb-who" dir="ltr" title="الحساب الحالي">'+esc(whoLabel())+'</span><div class="tb-right"><button class="small menu-btn" data-act="menu" aria-label="فتح القائمة">'+SV(P('M3 6h18M3 12h18M3 18h18'))+'<span>القائمة</span></button><button class="small" data-act="pwOpen">كلمة المرور</button><button class="small" data-act="authLogout">خروج</button><button class="small" data-act="lang" aria-label="تغيير اللغة">'+(lang==='ar'?'Français':'العربية')+'</button><button class="small vm-toggle" data-act="viewmode" title="تغيير شكل العرض">العرض: '+VIEW_LABEL[VIEW_MODE]+'</button><button class="small" data-act="backup">نسخة احتياطية</button><button class="small" data-act="palOpen" aria-label="بحث سريع عن صفحة">بحث</button><button class="small" data-act="accentToggle" aria-expanded="'+accentOpen+'"><i class="acc-dot" style="background:var(--brand)"></i>لون الشاشة</button></div></div>'+accentPanelHtml()+
+    '<div class="topbar"><span class="pill tb-who" dir="ltr" title="الحساب الحالي">'+esc(whoLabel())+'</span><div class="tb-right"><button class="small menu-btn" data-act="menu" aria-label="فتح القائمة">'+SV(P('M3 6h18M3 12h18M3 18h18'))+'<span>القائمة</span></button><button class="small" data-act="pwOpen">كلمة المرور</button><button class="small" data-act="authLogout">خروج</button><button class="small" data-act="lang" aria-label="تغيير اللغة">'+(lang==='ar'?'Français':'العربية')+'</button><button class="small vm-toggle" data-act="viewmode" title="تغيير شكل العرض">العرض: '+VIEW_LABEL[VIEW_MODE]+'</button><button class="small" data-act="backup">نسخة احتياطية</button><button class="small" data-act="lockSetup">قفل الجهاز</button><button class="small" data-act="bioReg">بصمة الجهاز</button><button class="small" data-act="palOpen" aria-label="بحث سريع عن صفحة">بحث</button><button class="small" data-act="accentToggle" aria-expanded="'+accentOpen+'"><i class="acc-dot" style="background:var(--brand)"></i>لون الشاشة</button></div></div>'+accentPanelHtml()+
     (PREV_ADMIN?previewBarHtml():'')+(canRoute(route)?(route==='dashboard'||route==='newstu'||route==='assign'?'':globalSearchHtml())+VIEWS[route]():'<header class="head"><div><h1>'+t('غير متاح','Accès refusé')+'</h1></div></header><div class="err" role="alert">لا تملك صلاحية الوصول إلى هذه الصفحة. اطلب من المدير تفعيلها لك من صفحة الموظفين والصلاحيات.</div>')+'</main>';
   app.insertAdjacentHTML('beforeend',paletteHtml());
   // عناوين الأعمدة تُعرض داخل كل خلية في الهاتف
@@ -6651,6 +6735,15 @@ document.addEventListener('click',function(e){
   if(['stuAdd','stPick','stEdit','stSave','importConfirm','supAsAdd','accAsstAdd','stDel','stuDelAsk','stuDelYes','stuDelAllAsk','stuDelAllYes'].includes(a.dataset.act)&&!canAddPeople()){denyPeople();return;}
   switch(a.dataset.act){
     case 'backup': backupDownload(); break;
+    case 'pinKey': if(pinBuf.length<6){pinBuf+=a.dataset.d;pinErr='';} render(); break;
+    case 'pinDel': pinBuf=pinBuf.slice(0,-1); pinErr=''; render(); break;
+    case 'pinOk': pinOk(); break;
+    case 'pinSetOk': pinSetOk(); break;
+    case 'lockSetup': lockSetupOpen=true; pinMode='set1'; pinBuf=''; pinFirst=''; pinErr=''; render(); break;
+    case 'lockSkip': try{localStorage.setItem('madaris_lock_skip','1');}catch(e){} lockSetupOpen=false; pinBuf=''; pinErr=''; render(); break;
+    case 'lockUseLogin': LOCK_OK=false; pinBuf=''; pinErr=''; authLogout(); break;
+    case 'bioReg': bioReg(); break;
+    case 'bioUnlock': bioUnlock(); break;
     case 'viewmode': VIEW_MODE=VIEW_MODE==='auto'?'phone':VIEW_MODE==='phone'?'desktop':'auto'; try{localStorage.setItem('viewMode',VIEW_MODE);}catch(e){} render(); break;
     case 'lang': lang=lang==='ar'?'fr':'ar'; render(); break;
     case 'navMore': moreOpen=!moreOpen; render(); break;

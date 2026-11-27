@@ -1426,6 +1426,8 @@ html{scroll-behavior:smooth}
 .subj-item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .subj-item input{flex:1 1 180px;min-width:0;padding:8px 10px;border:1px solid var(--line-2);border-radius:10px;font:inherit}
 .subj-acts{display:flex;gap:6px;flex-wrap:wrap}
+.cls-merge-grid{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.cls-pick{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);cursor:pointer}
 </style>
 
 <div id="app" dir="rtl" lang="ar"></div>
@@ -4053,7 +4055,45 @@ function vClassesAdmin(){
   const d=clsDraft;
   const form=d?'<section class="card"><h2>'+(d.id?'تعديل قسم':'قسم جديد')+'</h2><div class="row"><label class="f">الاسم بالعربية<input id="clAr" maxlength="60" value="'+esc(d.ar)+'"'+dis()+'></label><label class="f">الاسم بالفرنسية<input id="clFr" maxlength="60" value="'+esc(d.fr)+'"'+dis()+'></label><label class="f">الرسوم السنوية للذكور (XOF) — للأنثى نصفها<input type="number" id="clFee" min="0" step="500" value="'+d.fee+'"'+dis()+'></label><div class="nofill stripe"><button class="primary" data-act="clsSave"'+dis()+'>حفظ</button><button data-act="clsCancel">إلغاء</button></div></div></section>':'';
   return '<header class="head"><div><h1>'+t('الأقسام والمستويات','Classes et niveaux')+'</h1><span class="muted">'+CLASSES.length+' قسمًا</span></div></header>'+banner()+msgHtml()+
-  '<section class="card"><div class="head"><h2>الأقسام الحالية</h2><button class="primary" data-act="clsNew"'+dis()+'>+ قسم جديد</button></div><div class="scroll"><table><thead><tr><th>الاسم بالعربية</th><th>الاسم بالفرنسية</th><th>الرسوم السنوية (ذكر)</th><th>الرسوم السنوية (أنثى)</th><th>الطلاب</th><th>حذف / نقل الطلاب</th></tr></thead><tbody>'+rows+'</tbody></table></div><span class="note">عند حذف قسم فيه طلاب، اختر القسم الذي ينتقل إليه طلابه. الرسوم هنا هي الافتراضية، ويمكن تعديل رسم طالب بعينه من صفحة الرسوم.</span></section>'+form;
+  clsMergeHtml()+'<section class="card"><div class="head"><h2>الأقسام الحالية</h2><button class="primary" data-act="clsNew"'+dis()+'>+ قسم جديد</button></div><div class="scroll"><table><thead><tr><th>الاسم بالعربية</th><th>الاسم بالفرنسية</th><th>الرسوم السنوية (ذكر)</th><th>الرسوم السنوية (أنثى)</th><th>الطلاب</th><th>حذف / نقل الطلاب</th></tr></thead><tbody>'+rows+'</tbody></table></div><span class="note">عند حذف قسم فيه طلاب، اختر القسم الذي ينتقل إليه طلابه. الرسوم هنا هي الافتراضية، ويمكن تعديل رسم طالب بعينه من صفحة الرسوم.</span></section>'+form;
+}
+// ---------- دمج أقسام: نقل كل طلابها إلى قسم واحد ثم حذف الأقسام المدموجة ----------
+let mergeDraft=null;
+function clsMergeHtml(){
+  if(CLASSES.length<2)return '';
+  if(mergeDraft){
+    const names=mergeDraft.from.map(id=>clsName(id)).join('، ');
+    const cnt=D.students.filter(s=>mergeDraft.from.includes(s.cls)).length;
+    return '<section class="card cls-merge"><h2>تأكيد دمج الأقسام</h2>'+
+      '<p>سيُنقل <b class="num">'+cnt+'</b> طالبًا من: <b>'+esc(names)+'</b> إلى <b>'+esc(clsName(mergeDraft.target))+'</b>، ثم تُحذف الأقسام المدموجة.</p>'+
+      '<span class="note">بيانات الطلاب (النتائج والحضور والدفعات) تبقى كما هي.</span>'+
+      '<div class="stripe" style="margin-top:10px"><button class="primary" data-act="clsMergeYes"'+dis()+'>تأكيد الدمج</button><button data-act="clsMergeCancel">إلغاء</button></div></section>';
+  }
+  return '<section class="card cls-merge"><div class="head"><div><h2>دمج أقسام</h2><span class="note">حدّد الأقسام التي تريد جمعها، ثم اختر القسم الذي يبقى. تُنقل طلاب الأقسام الأخرى إليه.</span></div></div>'+
+    '<div class="cls-merge-grid">'+CLASSES.map(c=>'<label class="cls-pick"><input type="checkbox" data-mgsrc="'+esc(c.id)+'"'+dis()+'> '+esc(c.ar)+'</label>').join('')+'</div>'+
+    '<div class="row"><label class="f">القسم الذي يبقى<select id="mgTarget"'+dis()+'>'+CLASSES.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.ar)+'</option>').join('')+'</select></label>'+
+    '<div class="nofill"><button class="primary" data-act="clsMergeReview"'+dis()+'>مراجعة الدمج</button></div></div></section>';
+}
+async function clsMergeDo(){
+  if(!canAddPeople())return denyPeople();
+  if(!mergeDraft)return;
+  const {from,target}=mergeDraft;
+  if(!CLASSES.some(c=>c.id===target)||from.some(id=>!CLASSES.some(c=>c.id===id))){
+    mergeDraft=null;setMsg('تعذّر الدمج لأن الأقسام تغيّرت، أعد المحاولة.','err');return render();
+  }
+  let moved=0;
+  for(const st of D.students.filter(x=>from.includes(x.cls))){
+    const ok=await guardedWrite('student:'+st.id,()=>DB.collection('students').doc(st.id).update({cls:target}));
+    if(!ok){mergeDraft=null;return;}
+    moved++;
+  }
+  const rest=CLASSES.filter(c=>!from.includes(c.id)).map((c,i)=>({...c,ord:i+1}));
+  if(!(await saveClassesAll(rest))){mergeDraft=null;return;}
+  for(const id of from){await guardedWrite('class-del:'+id,()=>DB.collection('classes').doc(id).delete());}
+  journal('دمج '+from.length+' قسمًا في '+clsName(target)+' ونقل '+moved+' طالبًا');
+  mergeDraft=null;
+  setMsg('تم الدمج ونقل '+moved+' طالبًا إلى '+clsName(target)+'.','ok');
+  render();
 }
 async function saveClassesAll(list){for(const c of list){const ok=await guardedWrite('class:'+c.id,()=>DB.collection('classes').doc(c.id).set({ar:c.ar,fr:c.fr,fee:c.fee,ord:c.ord}));if(!ok)return false;}return true;}
 async function saveClass(){
@@ -6807,6 +6847,14 @@ document.addEventListener('click',function(e){
     case 'clsNew': clsDraft={id:null,ar:'',fr:'',fee:0}; render(); break;
     case 'clsEdit': {const c=CLASSES.find(x=>x.id===a.dataset.id);if(c){clsDraft={id:c.id,ar:c.ar,fr:c.fr,fee:c.fee};render();}break;}
     case 'clsSave': saveClass(); break;
+    case 'clsMergeReview': {
+      const target=($('#mgTarget')||{}).value||'';
+      const from=[...document.querySelectorAll('[data-mgsrc]:checked')].map(x=>x.dataset.mgsrc).filter(id=>id!==target);
+      if(!target||!from.length){setMsg('حدّد قسمين على الأقل، واختر القسم الذي يبقى من بينهما.','err');return render();}
+      mergeDraft={from,target}; render(); break;
+    }
+    case 'clsMergeCancel': mergeDraft=null; render(); break;
+    case 'clsMergeYes': clsMergeDo(); break;
     case 'clsCancel': clsDraft=null; render(); break;
     case 'clsDel': deleteClass(a.dataset.id); break;
     case 'feeTypeAdd': feeTypeAdd(); break;

@@ -1436,6 +1436,14 @@ html{scroll-behavior:smooth}
 .pin-del{font-size:22px;color:var(--muted)}
 .pin-actions{justify-content:center;margin-top:18px;flex-wrap:wrap;gap:10px}
 .pin-actions button{min-width:130px;min-height:48px}
+.acct-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:4px 0 14px}
+.acct-tile{display:inline-flex;align-items:center;gap:4px;padding:4px 6px 4px 4px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface)}
+.acct-tile.on{border-color:var(--brand);box-shadow:0 0 0 3px rgba(15,77,58,.15)}
+.acct-go{display:inline-flex;align-items:center;gap:8px;border:0;background:none;padding:2px 6px 2px 2px;cursor:pointer;font:inherit;color:var(--fg)}
+.acct-go b{font-size:14px;font-weight:700}
+.acct-av{width:32px;height:32px;border-radius:50%;background:var(--brand);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+.acct-x{border:0;background:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:2px 6px}
+.acct-other{border-radius:999px}
 .cls-merge-grid{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .cls-pick{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);cursor:pointer}
 </style>
@@ -5860,6 +5868,21 @@ async function hashPass(pw,saltHex){
 }
 async function mkPass(pw){const a=new Uint8Array(16);crypto.getRandomValues(a);const salt=bytesToHex(a);return {salt,hash:await hashPass(pw,salt)};}
 async function verifyPass(pw,rec){if(!rec||!rec.salt||!rec.hash)return false;return (await hashPass(pw,rec.salt))===rec.hash;}
+// ---------- الحسابات المعروفة على هذا الجهاز: دخول بنقرة واحدة ----------
+const ACC_KEY='madaris_accounts';
+let authPickU='';
+function accountsList(){try{const a=JSON.parse(localStorage.getItem(ACC_KEY)||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}}
+function rememberAccount(u,name){try{const list=accountsList().filter(x=>x.u!==u);list.unshift({u,name:name||u});localStorage.setItem(ACC_KEY,JSON.stringify(list.slice(0,6)));}catch(e){}}
+function forgetAccount(u){try{localStorage.setItem(ACC_KEY,JSON.stringify(accountsList().filter(x=>x.u!==u)));}catch(e){}}
+function accountTilesHtml(){
+  const list=accountsList(); if(!list.length)return '';
+  return '<div class="acct-row" role="group" aria-label="حسابات هذا الجهاز">'+list.map(x=>
+    '<div class="acct-tile'+(authPickU===x.u?' on':'')+'"><button class="acct-go" data-act="acctPick" data-u="'+esc(x.u)+'">'+
+    '<span class="acct-av" aria-hidden="true">'+esc(String(x.name||x.u).trim().charAt(0))+'</span><b>'+esc(x.name||x.u)+'</b></button>'+
+    '<button class="acct-x" data-act="acctForget" data-u="'+esc(x.u)+'" aria-label="إزالة من هذا الجهاز">×</button></div>').join('')+
+    (authPickU?'<button class="small acct-other" data-act="acctClear">حساب آخر</button>':'')+'</div>';
+}
+
 // ---------- قفل الجهاز: رمز PIN من 4 إلى 6 أرقام، وبصمة الإصبع إن دعمها الجهاز ----------
 const LOCK_KEY='madaris_lock';
 let LOCK=(()=>{try{return JSON.parse(localStorage.getItem(LOCK_KEY)||'null');}catch(e){return null;}})();
@@ -5936,11 +5959,11 @@ function authShell(inner){return '<div class="auth-wrap"><div class="auth-card">
 function authBadge(){return '<img src="'+LOGO_SRC+'" alt="شعار معهد الشيخ دمبا واقي" style="width:96px;height:96px;border-radius:50%;display:block;margin:0 auto 12px;object-fit:cover"><div class="auth-badge">بوابة موحدة: الإدارة · الأساتذة · أولياء الأمور</div>';}
 function loginHtml(){
   return authShell(authBadge()+(STAFF_MODE?'<h1>بوابة الموظفين والمعلمين</h1><p class="muted">سجّل الدخول باسم المستخدم وكلمة المرور اللذين أعطتك إياهما الإدارة</p>':'<h1>تسجيل الدخول</h1><p class="muted">أدخل بيانات حسابك أو كلمة السر للوصول إلى لوحة التحكم</p>')+
-   '<label class="f">اسم المستخدم<input id="authUser" dir="ltr" autocomplete="username" maxlength="30" placeholder="مثال: ali.teacher"></label>'+
-   '<label class="f">كلمة المرور<span class="pwwrap"><input id="authPass" type="password" autocomplete="current-password" maxlength="100"><button type="button" class="eye" data-eye="authPass" aria-label="إظهار كلمة المرور">إظهار</button></span></label>'+
+   accountTilesHtml()+'<label class="f">اسم المستخدم<input id="authUser" dir="ltr" autocomplete="username" maxlength="30" value="'+esc(authPickU)+'" placeholder="مثال: ali.teacher"></label>'+
+   '<label class="f">كلمة المرور<span class="pwwrap"><input id="authPass" type="password" autocomplete="current-password" maxlength="100" onkeydown="if(event.keyCode==13)document.getElementById(\'authGo\').click()"><button type="button" class="eye" data-eye="authPass" aria-label="إظهار كلمة المرور">إظهار</button></span></label>'+
    (authErr?'<div class="err" role="alert">'+esc(authErr)+'</div>':'')+
    '<label class="check" style="margin-top:6px"><input type="checkbox" id="authRemember" checked> ابقَ مسجلًا على هذا الجهاز ('+SESSION_DAYS+' يومًا)</label>'+
-   '<button class="primary" data-act="authLogin" style="width:100%;margin-top:12px">دخول</button>'+
+   '<button id="authGo" class="primary" data-act="authLogin" style="width:100%;margin-top:12px">دخول</button>'+
    '<button class="small" data-act="authForgot" style="margin-top:10px">نسيت كلمة المرور؟</button>'+
    '<span class="note">حساب المدير: اسم المستخدم admin.</span>');
 }
@@ -6010,7 +6033,7 @@ async function authLogin(){
     if(p&&await verifyPass(pw,p.pass)) who={role:'person',id:p.id,name:p.name};
   }
   if(!who){authFails++;if(authFails>=5){authUntil=Date.now()+30000;authFails=0;}authErr='بيانات الدخول غير صحيحة.';return render();}
-  authFails=0;authErr='';SESSION=who;LOCK_OK=true;
+  authFails=0;authErr='';SESSION=who;LOCK_OK=true;rememberAccount(u,who.name);
   sessRemember=($('#authRemember')?$('#authRemember').checked:true);
   if(who.role==='person'){const p=peopleList().find(x=>x.id===who.id);const jr=p?personRoutes(p):[];route='mydash';}
   saveSession();render();
@@ -6743,6 +6766,9 @@ document.addEventListener('click',function(e){
     case 'lockSkip': try{localStorage.setItem('madaris_lock_skip','1');}catch(e){} lockSetupOpen=false; pinBuf=''; pinErr=''; render(); break;
     case 'lockUseLogin': LOCK_OK=false; pinBuf=''; pinErr=''; authLogout(); break;
     case 'bioReg': bioReg(); break;
+    case 'acctPick': authPickU=a.dataset.u||''; authErr=''; render(); break;
+    case 'acctClear': authPickU=''; authErr=''; render(); break;
+    case 'acctForget': { const u=a.dataset.u; forgetAccount(u); if(authPickU===u)authPickU=''; render(); break; }
     case 'bioUnlock': bioUnlock(); break;
     case 'viewmode': VIEW_MODE=VIEW_MODE==='auto'?'phone':VIEW_MODE==='phone'?'desktop':'auto'; try{localStorage.setItem('viewMode',VIEW_MODE);}catch(e){} render(); break;
     case 'lang': lang=lang==='ar'?'fr':'ar'; render(); break;

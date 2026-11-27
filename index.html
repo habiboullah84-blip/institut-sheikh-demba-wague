@@ -1756,7 +1756,7 @@ let DEFAULT_CLASSES=CLASSES.map(c=>({...c}));
 let SUBJECTS=[['quran','القرآن الكريم'],['tajwid','التجويد'],['fiqh','الفقه المالكي'],['arabic','اللغة العربية'],['french','الفرنسية']];
 const EXP_CATS=['رواتب ومكافآت','الكهرباء والماء','الإيجار','الصيانة','اللوازم الدراسية','الطعام','النقل','أخرى'];
 const PAY_METHODS=['نقدًا','Orange Money','Moov Money','تحويل بنكي'];
-const COLS=['guardians','closings','classes','feeTypes','students','payments','attendance','results','staff','hr','announcements','charges','feelog','expenses','income','settings','rooms','journal'];
+const COLS=['trash','guardians','closings','classes','feeTypes','students','payments','attendance','results','staff','hr','announcements','charges','feelog','expenses','income','settings','rooms','journal'];
 const T={
  dashboard:['لوحة التحكم','Tableau de bord'],
  hr:['السجل الوظيفي','Registre du personnel'],
@@ -2148,7 +2148,7 @@ function studentTable(){
 function vStudents(){
   return '<header class="head"><div><h1>'+t('الطلاب','Élèves')+'</h1><span class="muted">'+D.students.length+' طالبًا مسجلًا</span></div>'+studentsToolbar()+'</header>'+
   banner()+msgHtml()+
-  genderSummaryHtml()+sectionSummaryHtml()+'<section class="card" id="stuList" style="order:1"><div class="row">'+
+  genderSummaryHtml()+sectionSummaryHtml()+trashHtml()+'<section class="card" id="stuList" style="order:1"><div class="row">'+
     '<label class="f">بحث بالاسم أو الرقم<input type="search" id="stuQ" value="'+esc(stuQ)+'" placeholder="مثال: ETU-2026-0001" oninput="window.__q&&window.__q(this.value)"></label>'+
     '<label class="f">القسم<select data-change="stuCls"><option value="all">كل الأقسام</option>'+CLASSES.map(c=>'<option value="'+c.id+'"'+(stuCls===c.id?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('')+'</select></label>'+
   extraFiltersHtml()+'</div>'+selBarHtml()+'<div class="scroll" id="stuBody">'+studentTable()+'</div></section>'+
@@ -3568,6 +3568,43 @@ function selBarInner(){
 }
 /* ---------- Delete every student and his fee lines (receipts and guardians are kept) ---------- */
 let stuDelAllPending=false;
+// ---------- سلة المحذوفات ----------
+let trashOpen=false, trashPending=null;
+async function archiveStudent(st){
+  const charges=D.charges.filter(x=>x.sid===st.id).map(({id,...r})=>({cid:id,...r}));
+  const {id,...student}=st;
+  const tid='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  return await guardedWrite('trash:'+tid,()=>DB.collection('trash').doc(tid).set({sid:st.id,student,charges,deletedAt:Date.now()}));
+}
+function trashHtml(){
+  if(!trashOpen)return '';
+  const list=(D.trash||[]).slice().sort((a,b)=>(b.deletedAt||0)-(a.deletedAt||0));
+  const rows=list.length?list.map(t=>{
+    const info=esc(t.sid)+' · '+esc(t.student&&t.student.cls?clsName(t.student.cls):'—')+' · '+new Date(t.deletedAt||0).toLocaleDateString('en-CA',{timeZone:'Africa/Bamako'});
+    const acts=trashPending===t.id
+      ?'<button class="primary" data-act="trashPurgeYes" data-tid="'+esc(t.id)+'"'+dis()+'>تأكيد الحذف النهائي</button><button data-act="trashCancel">تراجع</button>'
+      :'<button class="small" data-act="trashRestore" data-tid="'+esc(t.id)+'"'+dis()+'>استعادة</button><button class="small" data-act="trashPurge" data-tid="'+esc(t.id)+'"'+dis()+'>حذف نهائي</button>';
+    return '<div class="subj-item"><div><b>'+esc(t.student&&t.student.name||'—')+'</b><small class="muted"> '+info+'</small></div><span class="subj-acts">'+acts+'</span></div>';
+  }).join(''):'<p class="muted">سلة المحذوفات فارغة.</p>';
+  return '<section class="card" id="trashCard"><div class="head"><div><h2>سلة المحذوفات</h2><span class="note">الطلاب المحذوفون يبقون هنا، ويمكن استعادتهم مع رسومهم.</span></div><button class="small" data-act="trashClose">إغلاق</button></div><div class="subj-list">'+rows+'</div></section>';
+}
+async function trashRestore(tid){
+  if(!canAddPeople())return denyPeople();
+  const t=(D.trash||[]).find(x=>x.id===tid); if(!t)return;
+  if(D.students.some(x=>x.id===t.sid)){setMsg('لا يمكن الاستعادة: يوجد طالب آخر بالرقم نفسه.','err');return render();}
+  const okS=await guardedWrite('student:'+t.sid,()=>DB.collection('students').doc(t.sid).set(t.student));
+  if(!okS)return;
+  for(const c of (t.charges||[])){const {cid,...rest}=c;await guardedWrite('charge:'+cid,()=>DB.collection('charges').doc(cid).set(rest));}
+  await guardedWrite('trash:'+tid,()=>DB.collection('trash').doc(tid).delete());
+  journal('استعادة الطالب '+(t.student&&t.student.name||t.sid));
+  setMsg('تمت استعادة الطالب مع رسومه.','ok'); render();
+}
+async function trashPurge(tid){
+  if(!canAddPeople())return denyPeople();
+  trashPending=null;
+  await guardedWrite('trash:'+tid,()=>DB.collection('trash').doc(tid).delete());
+  setMsg('تم الحذف النهائي.','ok'); render();
+}
 function stuDelAllBar(){
   if(!canAddPeople())return '';
   if(!D.students.length)return '';
@@ -3578,6 +3615,7 @@ async function stuDelAllYes(){
   stuDelAllPending=false;
   const deleted=new Set();
   for(const st of [...D.students]){
+    if(!(await archiveStudent(st)))break;
     const ok=await guardedWrite('student:'+st.id,()=>DB.collection('students').doc(st.id).delete());
     if(!ok)break;
     deleted.add(st.id);
@@ -3614,6 +3652,7 @@ async function stuDelYes(){
   const c=stuDelCounts();
   let n=0;
   for(const st of c.ok){
+    if(!(await archiveStudent(st)))break;
     const ok=await guardedWrite('student:'+st.id,()=>DB.collection('students').doc(st.id).delete());
     if(!ok)break;
     // the student's fee lines go with him; receipts (payments) never get here
@@ -3787,7 +3826,7 @@ function extraFiltersHtml(){
 function studentsToolbar(){
   const item=(act,label)=>'<button data-act="'+act+'" style="width:100%;justify-content:flex-start;text-align:start;border:0;background:transparent">'+label+'</button>';
   const menu=stuMenuOpen?'<div role="menu" style="position:absolute;top:100%;inset-inline-end:0;z-index:20;min-width:240px;margin-top:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:2px;box-shadow:0 8px 24px rgba(0,0,0,.15)">'+
-    item('stuExcel','تصدير Excel')+item('stuPrint','تصدير PDF / طباعة القائمة')+'<hr style="border:0;border-top:1px solid var(--line);margin:4px 0">'+(canAddPeople()?item('stuImport','استيراد من Excel / ملف'):'')+'</div>':'';
+    item('stuExcel','تصدير Excel')+item('stuPrint','تصدير PDF / طباعة القائمة')+item('stuTrash','سلة المحذوفات')+'<hr style="border:0;border-top:1px solid var(--line);margin:4px 0">'+(canAddPeople()?item('stuImport','استيراد من Excel / ملف'):'')+'</div>':'';
   return '<div class="stripe" style="align-items:center">'+(canAddPeople()?'<button class="primary" data-act="stuAdd">+ إضافة طالب</button>':'')+''+stuDelAllBar()+
     '<div style="position:relative"><button data-act="stuMenu" aria-expanded="'+stuMenuOpen+'">المزيد ⋯</button>'+menu+'</div></div>';
 }
@@ -6649,6 +6688,12 @@ document.addEventListener('click',function(e){
     case 'stuMenu': stuMenuOpen=!stuMenuOpen; render(); break;
     case 'stuAdd': stuMenuOpen=false; go('newstu'); break;
     case 'stuExcel': stuMenuOpen=false; render(); exportStudents(); break;
+    case 'stuTrash': stuMenuOpen=false; trashOpen=true; render(); (document.getElementById('trashCard')||{scrollIntoView(){}}).scrollIntoView({behavior:'smooth',block:'start'}); break;
+    case 'trashClose': trashOpen=false; trashPending=null; render(); break;
+    case 'trashRestore': trashRestore(a.dataset.tid); break;
+    case 'trashPurge': trashPending=a.dataset.tid; render(); break;
+    case 'trashCancel': trashPending=null; render(); break;
+    case 'trashPurgeYes': trashPurge(a.dataset.tid); break;
     case 'stuPrint': stuMenuOpen=false; render(); document.body.classList.add('print-list'); setTimeout(()=>{window.print();document.body.classList.remove('print-list');},50); break;
     case 'stuImport': stuMenuOpen=false; render(); (document.getElementById('impCard')||{scrollIntoView(){}}).scrollIntoView({behavior:'smooth',block:'start'}); break;
     case 'importPaste': {const v=($('#impText')||{}).value||''; if(!v.trim()){setMsg('الصق الأسماء أولًا.','err');render();}else importFromText(v); break;}
@@ -6976,6 +7021,7 @@ function subscribe(){
   listen('feeTypes',snap=>{D.feeTypes=docsOf(snap).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));});
   listen('classes',snap=>{const list=docsOf(snap);CLASSES=list.length?list.sort((a,b)=>(a.ord||0)-(b.ord||0)).map(c=>({id:c.id,ar:c.ar||'',fr:c.fr||c.ar||'',fee:Number(c.fee)||0,ord:c.ord||0})):DEFAULT_CLASSES.map(c=>({...c}));});
   listen('rooms',snap=>{D.rooms=docsOf(snap).sort((a,b)=>String(a.num).localeCompare(String(b.num),'ar',{numeric:true}));});
+  listen('trash',snap=>{D.trash=docsOf(snap);});
   listen('journal',snap=>{D.journal=docsOf(snap).sort((a,b)=>(b.at||0)-(a.at||0));});
   listen('settings',snap=>{{const ad=docsOf(snap).find(x=>x.id==='assign');ASG=(ad&&ad.map)||{};TT=(ad&&ad.tt)||{};FIX=(ad&&ad.fix)||{};}const bxd=docsOf(snap).find(x=>x.id==='boxes');if(bxd&&Array.isArray(bxd.list)&&bxd.list.length)BOXES=bxd.list;const au=docsOf(snap).find(x=>x.id==='auth');AUTH={admin:au&&au.admin?au.admin:null};AUTH_LOADED=true;const pp=docsOf(snap).find(x=>x.id==='people');if(pp){PEOPLE=pp.list||[];PEOPLE_DOC=true;}const tc=docsOf(snap).find(x=>x.id==='teachers');if(tc)TCH={teachers:tc.teachers||[],tasks:tc.tasks||[]};const ac=docsOf(snap).find(x=>x.id==='accounting');if(ac)ACC={general:ac.general||{name:''},assistants:ac.assistants||(ac.assistant&&ac.assistant.name?[ac.assistant]:[]),tasks:ac.tasks||[]};const sp=docsOf(snap).find(x=>x.id==='supervision');if(sp)SUP={general:sp.general||{name:''},tasks:sp.tasks||[],assistants:sp.assistants||{}};const d=docsOf(snap).find(x=>x.id==='print');PS={...PS_DEFAULT,...(d||{})};const sj=docsOf(snap).find(x=>x.id==='subjects');if(sj&&Array.isArray(sj.list)&&sj.list.length)SUBJECTS=sj.list.map(x=>[x.k,x.ar]);const y=docsOf(snap).find(x=>x.id==='year');YEAR=y?{label:y.label||DEFAULT_YEAR.label,installments:(y.installments&&y.installments.length?y.installments:DEFAULT_YEAR.installments)}:DEFAULT_YEAR;});
 }

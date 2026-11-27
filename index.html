@@ -1,93 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><!-- ===== Firebase (Firestore + connexion e-mail) : remplace le service intégré de Claude ===== -->
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>
-(function(){
-  var firebaseConfig={
-    apiKey:"AIzaSyBPoS4d6cbxjJ0Ek7buvuTo2YlabPDOIUQ",
-    authDomain:"waguelah-33521.firebaseapp.com",
-    projectId:"waguelah-33521",
-    storageBucket:"waguelah-33521.firebasestorage.app",
-    messagingSenderId:"403820497031",
-    appId:"1:403820497031:web:641f1dbf97dcd3520d9022"
-  };
-  firebase.initializeApp(firebaseConfig);
-  var auth=firebase.auth();
-  var fs=firebase.firestore();
-
-  function showLogin(){
-    if(document.getElementById('fbLogin'))return;
-    var d=document.createElement('div');
-    d.id='fbLogin';
-    d.setAttribute('style','position:fixed;inset:0;background:#0b3d26;display:flex;align-items:center;justify-content:center;z-index:99999;font-family:sans-serif;direction:rtl;padding:16px;box-sizing:border-box');
-    d.innerHTML='<form id="fbForm" style="background:#fff;padding:24px;border-radius:14px;width:min(92vw,360px);display:grid;gap:10px;box-sizing:border-box">'+
-      '<h2 style="margin:0 0 6px;color:#0b3d26;font-size:20px">تسجيل الدخول</h2>'+
-      '<input id="fbE" type="email" placeholder="البريد الإلكتروني" required autocomplete="username" style="padding:12px;font-size:16px;border:1px solid #ccc;border-radius:10px">'+
-      '<input id="fbP" type="password" placeholder="كلمة المرور" required autocomplete="current-password" style="padding:12px;font-size:16px;border:1px solid #ccc;border-radius:10px">'+
-      '<button style="padding:12px;background:#1F7A52;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:700">دخول</button>'+
-      '<small id="fbErr" style="color:#b4312a;min-height:16px"></small></form>';
-    document.body.appendChild(d);
-    document.getElementById('fbForm').onsubmit=function(e){
-      e.preventDefault();
-      auth.signInWithEmailAndPassword(document.getElementById('fbE').value.trim(),document.getElementById('fbP').value)
-        .then(function(){d.remove();})
-        .catch(function(){document.getElementById('fbErr').textContent='تعذّر الدخول: تحقق من البريد وكلمة المرور.';});
-    };
-  }
-
-  // ينتظر حتى يكون المستخدم مسجّلًا، ويعرض شاشة الدخول إن لم يكن كذلك
-  function waitSignedIn(){
-    return new Promise(function(resolve){
-      var off=auth.onAuthStateChanged(function(u){
-        if(u){off();resolve(u);}
-        else{ if(document.body)showLogin(); else document.addEventListener('DOMContentLoaded',showLogin); }
-      });
-    });
-  }
-
-  // نفس شكل الواجهة التي يستخدمها التطبيق: collection(name).doc(id).get/set/update/delete و onSnapshot
-  var clean=function(d){return JSON.parse(JSON.stringify(d||{}));};
-  function docRef(ref){
-    return {
-      get:function(){return ref.get().then(function(s){return {exists:s.exists,data:function(){return s.data();}};});},
-      set:function(d){return ref.set(clean(d));},
-      update:function(d){return ref.update(clean(d));},
-      delete:function(){return ref.delete();}
-    };
-  }
-  var DB={
-    collection:function(name){
-      var col=fs.collection(name);
-      return {
-        doc:function(id){return docRef(col.doc(String(id)));},
-        onSnapshot:function(cb){
-          return col.onSnapshot(function(s){
-            cb({docs:s.docs.map(function(d){return {id:d.id,exists:d.exists,data:function(){return d.data();}};})});
-          },function(err){console.error('Firestore:',err);});
-        }
-      };
-    }
-  };
-  var USER={
-    id:async function(){var u=auth.currentUser;return u?u.email:'';},
-    can:async function(){return true;},
-    isOwner:async function(){return true;},
-    canEdit:async function(){return true;},
-    profiles:async function(){return {};},
-    search:async function(){return [];}
-  };
-
-  window.claude={
-    use:function(name){
-      if(name==='db')return waitSignedIn().then(function(){return DB;});
-      if(name==='user')return waitSignedIn().then(function(){return USER;});
-      return Promise.resolve(null); // التنزيل: يستعمل الطريقة العادية للمتصفح
-    }
-  };
-})();
-</script>
-</head><body>
+<!doctype html><html><head><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0F4D3A"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="معهد دمبا"><link rel="apple-touch-icon" href="icon-192.png"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>الأصل معهد الشيخ دمبا واقي للدرسات الإسلامية 2-26</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@600;700&family=Amiri:wght@400;700&family=Playfair+Display:wght@500;700&display=swap">
@@ -271,6 +182,7 @@ table.inv th,table.inv td{border-bottom:1px solid #E4DFD1;color:#1C2421}
   .noprint{display:none!important}
 }
 @media print{body.print-list *{visibility:hidden}body.print-list #stuList,body.print-list #stuList *{visibility:visible}body.print-list #stuList{position:absolute;left:0;top:0;width:100%}body.print-list #stuList button,body.print-list #stuList input,body.print-list #stuList select{display:none}}
+@media print{body.print-merge *{visibility:hidden}body.print-merge #mergePrint,body.print-merge #mergePrint *{visibility:visible}body.print-merge #mergePrint{position:absolute;left:0;top:0;width:100%}}
 @media print{body.print-report *{visibility:hidden}body.print-report #supReport,body.print-report #supReport *{visibility:visible}body.print-report #supReport{position:absolute;left:0;top:0;width:100%;border:0;box-shadow:none}body.print-report .noprint{display:none!important}}
 .printonly{display:none}
 @media print{.printonly{display:block}}
@@ -353,6 +265,24 @@ h1{letter-spacing:-.01em}
 #app.vm-desktop .menu-btn{display:none!important}
 #app.vm-desktop .scrim{display:none!important}
 #app.vm-desktop .main{padding-left:24px;padding-right:24px}
+/* منع أي تمرير أفقي للصفحة على الهاتف، وإخفاء القائمة المغلقة كليًا */
+html,body{max-width:100%;overflow-x:hidden}
+#app{max-width:100%;overflow-x:clip}
+@media (max-width:760px){#app:not(.vm-desktop) .side:not(.open){visibility:hidden}}
+#app.vm-phone .side{visibility:hidden;transition:transform .25s ease,visibility .25s}
+#app.vm-phone .side.open{visibility:visible}
+/* بطاقات تحليلات الأداء حسب القسم */
+.perf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:12px}
+.perf-card{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--brand);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0;box-shadow:0 10px 22px -18px rgba(15,23,42,.35)}
+.perf-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+.perf-name{margin:0;font-size:16px;font-weight:800;color:var(--fg);line-height:1.45;overflow-wrap:anywhere;min-width:0}
+.perf-cnt{flex:none;font-size:12px;font-weight:700;color:var(--brand);background:#E6F4EA;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.perf-m{display:flex;flex-direction:column;gap:6px}
+.perf-mt{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.perf-mt span{font-size:13px;color:var(--muted)}
+.perf-mt b{font-size:17px;font-weight:800;color:var(--brand);font-variant-numeric:tabular-nums;white-space:nowrap}
+.perf-bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden}
+.perf-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--brand),var(--gold,#C9A227));min-width:4px}
 .hr-step{display:flex;align-items:center;gap:10px;margin:16px 0 8px}
 .hr-step span{width:30px;height:30px;border-radius:50%;background:#0F4D3A;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none}
 .hr-step h3{margin:0;font-size:16px}
@@ -1465,9 +1395,111 @@ p,li,td{line-height:1.75}
 .sq-ar-d{font-family:'Amiri',serif;font-size:24px;font-weight:700;line-height:1.5;color:#F9EBC0}
 .sq-ar-h{font-family:'Amiri',serif;font-size:19px;font-weight:700;line-height:1.5;color:#FFFFFF}
 .sq-ref{font-size:13px;color:#EFE3B0;font-weight:600}
+
+/* ===== خلفية فاتحة بنقش إسلامي خفيف ===== */
+html:not([data-theme="dark"]) body{background-color:#FBF8F1 !important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%230E4D2E' stroke-opacity='0.07' stroke-width='1.2'%3E%3Cpath d='M60 8 L78 42 L112 42 L86 62 L96 96 L60 76 L24 96 L34 62 L8 42 L42 42 Z'/%3E%3Ccircle cx='60' cy='60' r='22'/%3E%3Ccircle cx='60' cy='60' r='9'/%3E%3C/g%3E%3C/svg%3E") !important;background-size:120px 120px !important}
+
+/* ===== paiement rapide des frais ===== */
+.pay-chips{margin-top:6px}
+.pay-chips button{min-height:40px;border-radius:12px}
+.pay-dock{position:fixed;transform:translateZ(0);-webkit-backface-visibility:hidden;left:0;right:0;bottom:0;z-index:60;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -10px 24px rgba(0,0,0,.10)}
+.pay-dock small{display:block;color:var(--muted);font-size:12px}
+.pay-dock b{font-size:19px;font-variant-numeric:tabular-nums;color:var(--warn)}
+.pay-dock button{min-height:50px;padding:0 24px;font-weight:800;border-radius:14px;font-size:15px}
+@media (max-width:900px){body{padding-bottom:84px}}
 </style>
 
 <div id="app" dir="rtl" lang="ar"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+(function(){
+  var firebaseConfig={
+    apiKey:"AIzaSyBPoS4d6cbxjJ0Ek7buvuTo2YlabPDOIUQ",
+    authDomain:"waguelah-33521.firebaseapp.com",
+    projectId:"waguelah-33521",
+    storageBucket:"waguelah-33521.firebasestorage.app",
+    messagingSenderId:"403820497031",
+    appId:"1:403820497031:web:641f1dbf97dcd3520d9022"
+  };
+  firebase.initializeApp(firebaseConfig);
+  var auth=firebase.auth();
+  var fs=firebase.firestore();
+  // الكاش المحلي: يعمل التطبيق بدون إنترنت ويرفع التعديلات عند عودة الاتصال
+  fs.enablePersistence({synchronizeTabs:true}).catch(function(e){console.warn('offline cache',e&&e.code);});
+
+  function showLogin(){
+    if(document.getElementById('fbLogin'))return;
+    var d=document.createElement('div');
+    d.id='fbLogin';
+    d.setAttribute('style','position:fixed;inset:0;background:#0b3d26;display:flex;align-items:center;justify-content:center;z-index:99999;font-family:sans-serif;direction:rtl;padding:16px;box-sizing:border-box');
+    d.innerHTML='<form id="fbForm" style="background:#fff;padding:24px;border-radius:14px;width:min(92vw,360px);display:grid;gap:10px;box-sizing:border-box">'+
+      '<h2 style="margin:0 0 6px;color:#0b3d26;font-size:20px">تسجيل الدخول</h2>'+
+      '<input id="fbE" type="email" placeholder="البريد الإلكتروني" required autocomplete="username" style="padding:12px;font-size:16px;border:1px solid #ccc;border-radius:10px">'+
+      '<input id="fbP" type="password" placeholder="كلمة المرور" required autocomplete="current-password" style="padding:12px;font-size:16px;border:1px solid #ccc;border-radius:10px">'+
+      '<button style="padding:12px;background:#1F7A52;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:700">دخول</button>'+
+      '<small id="fbErr" style="color:#b4312a;min-height:16px"></small></form>';
+    document.body.appendChild(d);
+    document.getElementById('fbForm').onsubmit=function(e){
+      e.preventDefault();
+      auth.signInWithEmailAndPassword(document.getElementById('fbE').value.trim(),document.getElementById('fbP').value)
+        .then(function(){d.remove();})
+        .catch(function(){document.getElementById('fbErr').textContent='تعذّر الدخول: تحقق من البريد وكلمة المرور.';});
+    };
+  }
+
+  // ينتظر حتى يكون المستخدم مسجّلًا، ويعرض شاشة الدخول إن لم يكن كذلك
+  function waitSignedIn(){
+    return new Promise(function(resolve){
+      var off=auth.onAuthStateChanged(function(u){
+        if(u){off();resolve(u);}
+        else{ if(document.body)showLogin(); else document.addEventListener('DOMContentLoaded',showLogin); }
+      });
+    });
+  }
+
+  // نفس شكل الواجهة التي يستخدمها التطبيق: collection(name).doc(id).get/set/update/delete و onSnapshot
+  var clean=function(d){return JSON.parse(JSON.stringify(d||{}));};
+  function docRef(ref){
+    return {
+      get:function(){return ref.get().then(function(s){return {exists:s.exists,data:function(){return s.data();}};});},
+      set:function(d){return ref.set(clean(d));},
+      update:function(d){return ref.update(clean(d));},
+      delete:function(){return ref.delete();}
+    };
+  }
+  var DB={
+    collection:function(name){
+      var col=fs.collection(name);
+      return {
+        doc:function(id){return docRef(col.doc(String(id)));},
+        onSnapshot:function(cb){
+          return col.onSnapshot(function(s){
+            cb({docs:s.docs.map(function(d){return {id:d.id,exists:d.exists,data:function(){return d.data();}};})});
+          },function(err){console.error('Firestore:',err);});
+        }
+      };
+    }
+  };
+  var USER={
+    id:async function(){var u=auth.currentUser;return u?u.email:'';},
+    can:async function(){return true;},
+    isOwner:async function(){return true;},
+    canEdit:async function(){return true;},
+    profiles:async function(){return {};},
+    search:async function(){return [];}
+  };
+
+  window.claude={
+    use:function(name){
+      if(name==='db')return waitSignedIn().then(function(){return DB;});
+      if(name==='user')return waitSignedIn().then(function(){return USER;});
+      return Promise.resolve(null); // التنزيل: يستعمل الطريقة العادية للمتصفح
+    }
+  };
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 
 <script>
@@ -2047,7 +2079,7 @@ function studentTable(){
 function vStudents(){
   return '<header class="head"><div><h1>'+t('الطلاب','Élèves')+'</h1><span class="muted">'+D.students.length+' طالبًا مسجلًا</span></div>'+studentsToolbar()+'</header>'+
   banner()+msgHtml()+
-  genderSummaryHtml()+sectionSummaryHtml()+'<section class="card" id="stuList" style="order:1"><div class="row">'+
+  genderSummaryHtml()+sectionSummaryHtml()+(mergeOpen?mergeCardHtml():'')+'<section class="card" id="stuList" style="order:1"><div class="row">'+
     '<label class="f">بحث بالاسم أو الرقم<input type="search" id="stuQ" value="'+esc(stuQ)+'" placeholder="مثال: ETU-2026-0001" oninput="window.__q&&window.__q(this.value)"></label>'+
     '<label class="f">القسم<select data-change="stuCls"><option value="all">كل الأقسام</option>'+CLASSES.map(c=>'<option value="'+c.id+'"'+(stuCls===c.id?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('')+'</select></label>'+
   extraFiltersHtml()+'</div>'+selBarHtml()+'<div class="scroll" id="stuBody">'+studentTable()+'</div></section>'+
@@ -2137,7 +2169,8 @@ function vFees(){
      '<div class="grid"><div class="kpi" style="background:var(--ok-bg)"><span class="muted">المدفوع</span><b style="font-size:20px;color:var(--ok)" class="num">'+fmt(paid)+' XOF</b></div>'+
      '<div class="kpi" style="background:var(--warn-bg)"><span class="muted">المتبقي</span><b style="font-size:20px;color:var(--warn)" class="num">'+fmt(rest)+' XOF</b></div></div>';
     acct+='<h2>دفعة جديدة</h2><div class="stripe"><button class="small" data-act="payQuick" data-q="rest"'+dis()+'>كامل المتبقي</button><button class="small" data-act="payQuick" data-q="inst"'+dis()+'>القسط المستحق</button><button class="small" data-act="payQuick" data-q="half"'+dis()+'>نصف المتبقي</button></div><div class="row">'+
-     '<label class="f">المبلغ (XOF)<input type="number" id="payAmt" min="0" step="500" value="'+suggest+'"'+dis()+'></label>'+
+     '<label class="f">المبلغ (XOF)<input type="number" inputmode="numeric" id="payAmt" min="0" step="500" value="'+suggest+'" onkeydown="if(event.key===\'Enter\'){event.preventDefault();var b=document.querySelector(\'[data-act=pay]:not([disabled])\');if(b)b.click();}"'+dis()+'></label>'+
+     (dis()?'':'<div class="stripe pay-chips"><button class="small" data-act="payAdd" data-v="1000">+1 000</button><button class="small" data-act="payAdd" data-v="5000">+5 000</button><button class="small" data-act="payAdd" data-v="10000">+10 000</button><button class="small" data-act="payAdd" data-v="0">تفريغ</button></div>')+
      '<label class="f">طريقة الدفع<select id="payMethod"'+dis()+'>'+PAY_METHODS.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select></label>'+
      '<label class="f">التاريخ<input type="date" id="payDate" value="'+TODAY+'"'+dis()+'></label></div>'+
      '<div class="row"><button class="primary" data-act="pay"'+dis()+(rest<=0?' disabled':'')+'>تسجيل الدفعة وإصدار الإيصال</button></div>';
@@ -2156,7 +2189,9 @@ function vFees(){
   '<section class="card"><label class="f">ابحث عن الطالب بالاسم<input type="search" id="feeQ" dir="rtl" autocomplete="off" value="'+esc(feeQ)+'" placeholder="اكتب الاسم أو جزءًا منه" style="min-height:44px"></label>'+
   '<div id="feeHits" class="chip-list" style="margin-top:10px">'+feeHitsHtml(feeQ)+'</div></section>'+
   '<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start"><section class="card" style="flex:3 1 420px;min-width:0">'+acct+adjust+'</section>'+
-  '<aside style="flex:2 1 300px;min-width:0;display:flex;flex-direction:column;gap:12px">'+(receipt||'<div class="card muted">يظهر الإيصال هنا بعد تسجيل أي دفعة.</div>')+'</aside></div>'+dashAnalyticsHtml();
+  '<aside style="flex:2 1 300px;min-width:0;display:flex;flex-direction:column;gap:12px">'+(receipt||'<div class="card muted">يظهر الإيصال هنا بعد تسجيل أي دفعة.</div>')+'</aside></div>'+
+  (sel&&restOf(sel.id)>0&&!dis()?'<div class="pay-dock" role="region" aria-label="تسجيل سريع"><div><small>المتبقي على '+esc(sel.name.split(' ')[0])+'</small><b class="num">'+fmt(restOf(sel.id))+' XOF</b></div><button class="primary" data-act="pay">سجّل الدفعة</button></div>':'')+
+  dashAnalyticsHtml();
 }
 
 function invoiceSection(sel,b,paid,rest){
@@ -2535,7 +2570,7 @@ function dashAnalyticsHtml(){
   const dates=Object.keys(D.att).sort();
   const last=dates.length?dates[dates.length-1]:null;
   const rec=last?(D.att[last]||{}):{};
-  const meter=(label,v)=>'<div style="margin-top:10px"><div class="stripe" style="justify-content:space-between"><span class="muted">'+label+'</span><b class="num">'+(v==null?'—':v+'%')+'</b></div>'+(v==null?'':'<div class="bar" role="img" aria-label="'+label+' '+v+'%"><i style="width:'+v+'%"></i></div>')+'</div>';
+  const meter=(label,v)=>'<div class="perf-m"><div class="perf-mt"><span>'+label+'</span><b>'+(v==null?'—':v+'%')+'</b></div>'+(v==null?'':'<div class="perf-bar" role="img" aria-label="'+label+' '+v+'%"><i style="width:'+v+'%"></i></div>')+'</div>';
   const cards=CLASSES.map(c=>{
     const list=D.students.filter(s=>s.cls===c.id);
     if(!list.length)return '';
@@ -2545,9 +2580,9 @@ function dashAnalyticsHtml(){
     const att=marks.length?Math.round(marks.filter(v=>v==='p'||v==='l').length/marks.length*100):null;
     const avgs=list.map(s=>avgOf(s.id)).filter(x=>x!=null);
     const pr=avgs.length?Math.round(avgs.filter(x=>x>=10).length/avgs.length*100):null;
-    return '<div class="kpi" style="text-align:start"><b>'+esc(t(c.ar,c.fr))+'</b>'+meter('التحصيل المالي',col)+meter('حضور آخر يوم',att)+meter('نسبة النجاح',pr)+'</div>';
+    return '<article class="perf-card"><div class="perf-hd"><h3 class="perf-name">'+esc(t(c.ar,c.fr))+'</h3><span class="perf-cnt">'+list.length+' طالب</span></div>'+meter('التحصيل المالي',col)+meter('حضور آخر يوم',att)+meter('نسبة النجاح',pr)+'</article>';
   }).join('');
-  return cards?'<section class="card"><div class="head"><h2>تحليلات الأداء حسب القسم</h2><span class="note">آخر يوم حضور مسجّل: '+(last||'—')+'</span></div><div class="grid">'+cards+'</div></section>':'';
+  return cards?'<section class="card"><div class="head"><h2>تحليلات الأداء حسب القسم</h2><span class="note">آخر يوم حضور مسجّل: '+(last||'—')+'</span></div><div class="perf-grid">'+cards+'</div></section>':'';
 }
 let resFilter='all';
 // حالة الطالب في النتائج: غير مكتمل، ناجح، مؤجل
@@ -3578,6 +3613,31 @@ async function saveRoom(){
 
 /* ---------- Students page toolbar (add / more menu) ---------- */
 let stuMenuOpen=false;
+// ---------- دمج أقسام الصف: قائمة أسماء واحدة لكل صف دراسي ----------
+let mergeOpen=false, mergeGrade='all', mergeSort='name';
+// اسم الصف بدون الشعبة: "الأول الإعدادي (أ)" و"(ب)" يُدمجان في "الأول الإعدادي"
+const gradeOf=c=>String(c.ar).replace(/\s*\([^)]*\)\s*$/,'').trim();
+function gradeList(){const seen=[];CLASSES.forEach(c=>{const g=gradeOf(c);if(!seen.includes(g))seen.push(g);});return seen;}
+function mergedStudents(){
+  const byId=(a,b)=>String(a.id).localeCompare(String(b.id),'en',{numeric:true});
+  const byName=(a,b)=>String(a.name).localeCompare(String(b.name),'ar');
+  return D.students
+    .filter(s=>{const c=CLASSES.find(x=>x.id===s.cls);return c&&(mergeGrade==='all'||gradeOf(c)===mergeGrade);})
+    .sort(mergeSort==='id'?byId:byName);
+}
+function mergeCardHtml(){
+  const list=mergedStudents();
+  const opts='<option value="all"'+(mergeGrade==='all'?' selected':'')+'>كل الصفوف</option>'+gradeList().map(g=>'<option value="'+esc(g)+'"'+(mergeGrade===g?' selected':'')+'>'+esc(g)+'</option>').join('');
+  return '<section class="card" id="mergeCard"><div class="head"><div><h2>قائمة الأسماء · دمج أقسام الصف</h2><span class="note">تُجمع شعب الصف الواحد في قائمة واحدة مرتبة أبجديًا، مع بيان شعبة كل طالب</span></div></div>'+
+    '<div class="row noprint"><label class="f">الصف<select data-change="mergeGrade">'+opts+'</select></label>'+
+    '<label class="f">الترتيب<select data-change="mergeSort"><option value="name"'+(mergeSort==='name'?' selected':'')+'>حسب الحروف (الاسم)</option><option value="id"'+(mergeSort==='id'?' selected':'')+'>حسب الرقم</option></select></label>'+
+    '<div class="nofill"><button class="primary" data-act="mergePrint">طباعة القائمة</button><button data-act="mergeClose">إغلاق</button></div></div>'+
+    '<div id="mergePrint"><h2 style="text-align:center">معهد الشيخ دمبا واقي للدراسات الإسلامية</h2>'+
+    '<p style="text-align:center" class="muted">قائمة أسماء الطلاب · '+esc(mergeGrade==='all'?'كل الصفوف':mergeGrade)+' · '+list.length+' طالبًا · مرتبة '+(mergeSort==='id'?'حسب الرقم':'حسب الحروف')+'</p>'+
+    (list.length?'<div class="scroll"><table><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>القسم</th><th>الشعبة</th></tr></thead><tbody>'+
+      list.map((s,i)=>'<tr><td class="num">'+(i+1)+'</td><td>'+esc(s.name)+'</td><td class="num">'+esc(s.id)+'</td><td>'+esc(clsName(s.cls))+'</td><td>'+esc(secOf(s)||'—')+'</td></tr>').join('')+
+      '</tbody></table></div>':'<p class="muted">لا يوجد طلاب في هذا الصف.</p>')+'</div></section>';
+}
 let stuGender='all', stuSec='all', stuStatus='all', stuSort='az';
 let stuSel=new Set(), lastStuRows=[];
 let selQ='';
@@ -3660,7 +3720,7 @@ function extraFiltersHtml(){
 function studentsToolbar(){
   const item=(act,label)=>'<button data-act="'+act+'" style="width:100%;justify-content:flex-start;text-align:start;border:0;background:transparent">'+label+'</button>';
   const menu=stuMenuOpen?'<div role="menu" style="position:absolute;top:100%;inset-inline-end:0;z-index:20;min-width:240px;margin-top:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:2px;box-shadow:0 8px 24px rgba(0,0,0,.15)">'+
-    item('stuExcel','تصدير Excel')+item('stuPrint','تصدير PDF / طباعة القائمة')+'<hr style="border:0;border-top:1px solid var(--line);margin:4px 0">'+(canAddPeople()?item('stuImport','استيراد من Excel / ملف'):'')+'</div>':'';
+    item('stuExcel','تصدير Excel')+item('stuPrint','تصدير PDF / طباعة القائمة')+item('stuMerge','أسماء الصف مدموجة (دمج الشعب)')+'<hr style="border:0;border-top:1px solid var(--line);margin:4px 0">'+(canAddPeople()?item('stuImport','استيراد من Excel / ملف'):'')+'</div>':'';
   return '<div class="stripe" style="align-items:center">'+(canAddPeople()?'<button class="primary" data-act="stuAdd">+ إضافة طالب</button>':'')+''+stuDelAllBar()+
     '<div style="position:relative"><button data-act="stuMenu" aria-expanded="'+stuMenuOpen+'">المزيد ⋯</button>'+menu+'</div></div>';
 }
@@ -6458,6 +6518,7 @@ document.addEventListener('click',function(e){
     case 'gPng': downloadGuardian(a.dataset.name,'png'); break;
     case 'goPay': selSid=a.dataset.sid; route='fees'; msg=null; location.hash='fees'; render(); break;
     case 'pay': recordPayment(); break;
+    case 'payAdd': { const el=$('#payAmt'); if(el){ const v=Number(a.dataset.v)||0; el.value=v?(Number(el.value)||0)+v:0; el.focus(); } } break;
     case 'payQuick': payQuick(a.dataset.q); break;
     case 'addCharge': addCharge(); break;
     case 'setBase': setBase(); break;
@@ -6484,6 +6545,9 @@ document.addEventListener('click',function(e){
     case 'stuAdd': stuMenuOpen=false; go('newstu'); break;
     case 'stuExcel': stuMenuOpen=false; render(); exportStudents(); break;
     case 'stuPrint': stuMenuOpen=false; render(); document.body.classList.add('print-list'); setTimeout(()=>{window.print();document.body.classList.remove('print-list');},50); break;
+    case 'stuMerge': stuMenuOpen=false; mergeOpen=true; render(); (document.getElementById('mergeCard')||{scrollIntoView(){}}).scrollIntoView({behavior:'smooth',block:'start'}); break;
+    case 'mergeClose': mergeOpen=false; render(); break;
+    case 'mergePrint': document.body.classList.add('print-merge'); setTimeout(()=>{window.print();document.body.classList.remove('print-merge');},50); break;
     case 'stuImport': stuMenuOpen=false; render(); (document.getElementById('impCard')||{scrollIntoView(){}}).scrollIntoView({behavior:'smooth',block:'start'}); break;
     case 'importPaste': {const v=($('#impText')||{}).value||''; if(!v.trim()){setMsg('الصق الأسماء أولًا.','err');render();}else importFromText(v); break;}
     case 'supPer': supPeriod=a.dataset.p; render(); break;
@@ -6700,6 +6764,8 @@ document.addEventListener('change',function(e){
   if(k==='supCls'&&SESSION&&SESSION.role==='person'){const p=personNow();if(p&&!p.sg&&p.cls){render();return;}}
   if(k==='selStu'){selSid=el.value||null;lastRecNo=null;printKind=null;msg=null;render();}
   if(k==='stuCls'){stuCls=el.value;render();}
+  if(k==='mergeGrade'){mergeGrade=el.value;render();}
+  if(k==='mergeSort'){mergeSort=el.value;render();}
   if(k==='impClass'){impDefCls=el.value;render();}
   if(k==='stuGender'){stuGender=el.value;render();}
   if(k==='stuSec'){stuSec=el.value;render();}
@@ -6805,4 +6871,4 @@ init();
 })();
 </script>
 
-</body></html>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(e){console.warn('SW',e);});});}</script></body></html>

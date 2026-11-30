@@ -3014,6 +3014,14 @@ function exportDebts(){
   const rows=D.students.map(s=>[s.id,s.name,clsName(s.cls),s.guardian,s.phone,dueOf(s.id),paidOf(s.id),restOf(s.id)]).filter(r=>r[7]>0);
   exportCsv('impayes',['الرقم','الاسم','القسم','ولي الأمر','الهاتف','المستحق','المدفوع','المتبقي'],rows);
 }
+// تصدير أسماء طلاب الصف المحدَّد فقط
+function exportStudentsCls(){
+  if(stuCls==='all'){setMsg('اختر الصف أولًا من قائمة «القسم» ثم صدّر الأسماء.','err');return render();}
+  const list=D.students.filter(s=>s.cls===stuCls).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));
+  if(!list.length){setMsg('لا يوجد طلاب في هذا الصف.','err');return render();}
+  const rows=list.map(s=>[s.id,s.name,clsName(s.cls),secOf(s),s.guardian,s.phone,s.birthDate||'',s.gender||'',dueOf(s.id),paidOf(s.id),restOf(s.id)]);
+  exportCsv('طلاب-'+clsName(stuCls),['الرقم','الاسم','القسم','الشعبة','ولي الأمر','الهاتف','تاريخ الميلاد','الجنس','المستحق','المدفوع','المتبقي'],rows);
+}
 function exportStudents(){
   const rows=D.students.map(s=>[s.id,s.name,clsName(s.cls),secOf(s),s.guardian,s.phone,s.birthDate||'',s.gender||'',dueOf(s.id),paidOf(s.id),restOf(s.id)]);
   exportCsv('eleves',['الرقم','الاسم','القسم','الشعبة','ولي الأمر','الهاتف','تاريخ الميلاد','الجنس','المستحق','المدفوع','المتبقي'],rows);
@@ -3960,7 +3968,7 @@ function extraFiltersHtml(){
 function studentsToolbar(){
   const item=(act,label)=>'<button data-act="'+act+'" style="width:100%;justify-content:flex-start;text-align:start;border:0;background:transparent">'+label+'</button>';
   const menu=stuMenuOpen?'<div role="menu" style="position:absolute;top:100%;inset-inline-end:0;z-index:20;min-width:240px;margin-top:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:2px;box-shadow:0 8px 24px rgba(0,0,0,.15)">'+
-    item('stuExcel','تصدير Excel')+item('stuPrint','تصدير PDF / طباعة القائمة')+item('stuTrash','سلة المحذوفات')+'<hr style="border:0;border-top:1px solid var(--line);margin:4px 0">'+(canAddPeople()?item('stuImport','استيراد من Excel / ملف'):'')+'</div>':'';
+    item('stuExcel','تصدير أسماء الصف (Excel)')+item('stuPrint','تصدير PDF / طباعة القائمة')+item('stuTrash','سلة المحذوفات')+'<hr style="border:0;border-top:1px solid var(--line);margin:4px 0">'+(canAddPeople()?item('stuImport','استيراد من Excel / ملف'):'')+'</div>':'';
   return '<div class="stripe" style="align-items:center">'+(canAddPeople()?'<button class="primary" data-act="stuAdd">+ إضافة طالب</button>':'')+''+stuDelAllBar()+
     '<div style="position:relative"><button data-act="stuMenu" aria-expanded="'+stuMenuOpen+'">المزيد ⋯</button>'+menu+'</div></div>';
 }
@@ -6922,7 +6930,7 @@ document.addEventListener('click',function(e){
     case 'impTemplate': exportCsv('قالب-استيراد-الطلاب',['الاسم','ولي الأمر','الهاتف','القسم','الجنس'],[['آمنة تراوري','آدم تراوري','75000000','الأول الإعدادي (أ)','أنثى'],['آدم تراوري','آدم تراوري','75000000','الأول الإعدادي (أ)','ذكر']]); break;
     case 'stuMenu': stuMenuOpen=!stuMenuOpen; render(); break;
     case 'stuAdd': stuMenuOpen=false; go('newstu'); break;
-    case 'stuExcel': stuMenuOpen=false; render(); exportStudents(); break;
+    case 'stuExcel': stuMenuOpen=false; render(); exportStudentsCls(); break;
     case 'stuTrash': stuMenuOpen=false; trashOpen=true; render(); (document.getElementById('trashCard')||{scrollIntoView(){}}).scrollIntoView({behavior:'smooth',block:'start'}); break;
     case 'trashClose': trashOpen=false; trashPending=null; render(); break;
     case 'trashRestore': trashRestore(a.dataset.tid); break;

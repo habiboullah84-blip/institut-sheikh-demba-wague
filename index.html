@@ -1,4 +1,5 @@
-<!doctype html><html><head><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0F4D3A"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="معهد دمبا"><link rel="apple-touch-icon" href="icon-192.png"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0F4D3A"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="معهد دمبا"><link rel="apple-touch-icon" href="icon-192.png"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}.rem-grp td{background:#F3EBD3;color:#0B3A24;padding:8px 10px;font-size:14px}
+</style></head><body>
 <title>الأصل معهد الشيخ دمبا واقي للدرسات الإسلامية 2-26</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@600;700&family=Amiri:wght@400;700&family=Playfair+Display:wght@500;700&display=swap">
@@ -3009,9 +3010,9 @@ async function exportCsv(name,head,rows){
   }
   render();
 }
-function exportDebts(clsId){
-  const rows=D.students.filter(s=>clsId===undefined||String(s.cls||'')===String(clsId)).map(s=>[s.id,s.name,clsName(s.cls),s.guardian,s.phone,dueOf(s.id),paidOf(s.id),restOf(s.id)]).filter(r=>r[7]>0);
-  exportCsv(clsId===undefined?'impayes':'impayes-'+(clsId?clsName(clsId):'بدون-صف'),['الرقم','الاسم','القسم','ولي الأمر','الهاتف','المستحق','المدفوع','المتبقي'],rows);
+function exportDebts(){
+  const rows=D.students.map(s=>[s.id,s.name,clsName(s.cls),s.guardian,s.phone,dueOf(s.id),paidOf(s.id),restOf(s.id)]).filter(r=>r[7]>0);
+  exportCsv('impayes',['الرقم','الاسم','القسم','ولي الأمر','الهاتف','المستحق','المدفوع','المتبقي'],rows);
 }
 function exportStudents(){
   const rows=D.students.map(s=>[s.id,s.name,clsName(s.cls),secOf(s),s.guardian,s.phone,s.birthDate||'',s.gender||'',dueOf(s.id),paidOf(s.id),restOf(s.id)]);
@@ -3779,41 +3780,52 @@ function exportSelected(){
   exportCsv('طلاب-محددون',['الرقم','الاسم','القسم','الشعبة','ولي الأمر','الهاتف','تاريخ الميلاد','الجنس','المستحق','المدفوع','المتبقي'],list.map(s=>[s.id,s.name,clsName(s.cls),secOf(s),s.guardian,s.phone,s.birthDate||'',s.gender||'',dueOf(s.id),paidOf(s.id),restOf(s.id)]));
 }
 
-/* ---------- Reminders for unpaid balances, grouped by class ---------- */
-function debtGroups(){
-  const by={};
-  D.students.map(s=>({s,due:dueOf(s.id),paid:paidOf(s.id),rest:restOf(s.id)})).filter(x=>x.rest>0).forEach(x=>{
-    const k=String(x.s.cls||'');(by[k]=by[k]||[]).push(x);
-  });
-  return Object.keys(by).map(k=>({key:k,name:k?clsName(k):'بدون صف',list:by[k].sort((a,b)=>b.rest-a.rest),total:sumOf(by[k],x=>x.rest)}))
-    .sort((a,b)=>a.name.localeCompare(b.name,'ar',{numeric:true}));
+/* ---------- Reminders for unpaid balances ---------- */
+let remQ='', remCls='all';
+function remWithDebt(){return D.students.map(s=>({s,due:dueOf(s.id),paid:paidOf(s.id),rest:restOf(s.id)})).filter(x=>x.rest>0);}
+// القائمة بعد البحث وتصفية الصف، مرتبة حسب ترتيب الأقسام ثم حسب المتبقي
+function remFiltered(){
+  const q=remQ.trim().toLowerCase();
+  const ci=c=>{const i=CLASSES.findIndex(k=>k.id===c);return i<0?999:i;};
+  return remWithDebt()
+    .filter(x=>remCls==='all'||x.s.cls===remCls)
+    .filter(x=>!q||String(x.s.name||'').toLowerCase().includes(q)||String(x.s.phone||'').includes(q))
+    .sort((a,b)=>ci(a.s.cls)-ci(b.s.cls)||b.rest-a.rest);
 }
+function remTableHtml(){
+  const rows=remFiltered();
+  if(!rows.length)return '<div class="empty"><span>'+(remWithDebt().length?'لا توجد نتائج مطابقة للبحث أو القسم.':'لا يوجد أي رصيد متبقٍ.')+'</span></div>';
+  let out='', cur=undefined;
+  rows.forEach(x=>{
+    if(x.s.cls!==cur){
+      cur=x.s.cls;
+      const g=rows.filter(y=>y.s.cls===cur);
+      out+='<tr class="rem-grp"><td colspan="7"><b>'+esc(clsName(cur))+'</b> · '+g.length+' طالب · إجمالي المتبقي '+fmt(sumOf(g,y=>y.rest))+' XOF</td></tr>';
+    }
+    const digits=String(x.s.phone||'').replace(/\D/g,'');
+    const num=digits.length===8?'223'+digits:digits;
+    const text='السلام عليكم، نذكّركم بأن المتبقي من رسوم الطالب '+x.s.name+' هو '+fmt(x.rest)+' XOF. شكرًا لكم.\n'+
+      'Bonjour, nous vous rappelons que le solde restant pour l’élève '+x.s.name+' est de '+fmt(x.rest)+' XOF. Merci.';
+    const href=num?'https://wa.me/'+num+'?text='+encodeURIComponent(text):'';
+    out+='<tr><td>'+esc(x.s.name)+'</td><td>'+esc(clsName(x.s.cls))+'</td><td>'+esc(x.s.guardian)+'</td><td class="num">'+fmt(x.due)+'</td><td class="num">'+fmt(x.paid)+'</td><td class="num"><b>'+fmt(x.rest)+'</b></td><td>'+
+      (href?'<a class="small btn" style="min-height:36px" href="'+href+'" target="_blank" rel="noopener">إرسال تذكير</a>':'<span class="note">لا يوجد رقم هاتف</span>')+'</td></tr>';
+  });
+  return '<div class="scroll"><table><thead><tr><th>الاسم</th><th>القسم</th><th>ولي الأمر</th><th>المستحق</th><th>المدفوع</th><th>المتبقي</th><th>تذكير</th></tr></thead><tbody>'+out+'</tbody></table></div>';
+}
+window.__rq=function(v){remQ=v;const b=$('#remBox');if(b)b.innerHTML=remTableHtml();};
 function vReminders(){
-  const groups=debtGroups();
-  const count=groups.reduce((n,g)=>n+g.list.length,0);
-  const total=sumOf(groups,g=>g.total);
+  const all=remWithDebt();
   const past=YEAR.installments.filter(i=>i.due<TODAY);
-  const sections=groups.map(g=>{
-    const body=g.list.map(x=>{
-      const digits=String(x.s.phone||'').replace(/\D/g,'');
-      const num=digits.length===8?'223'+digits:digits;
-      const text='السلام عليكم، نذكّركم بأن المتبقي من رسوم الطالب '+x.s.name+' هو '+fmt(x.rest)+' XOF. شكرًا لكم.\n'+
-        'Bonjour, nous vous rappelons que le solde restant pour l’élève '+x.s.name+' est de '+fmt(x.rest)+' XOF. Merci.';
-      const href=num?'https://wa.me/'+num+'?text='+encodeURIComponent(text):'';
-      return '<tr><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.guardian)+'</td><td class="num">'+fmt(x.due)+'</td><td class="num">'+fmt(x.paid)+'</td><td class="num"><b>'+fmt(x.rest)+'</b></td><td>'+
-        (href?'<a class="small btn" style="min-height:36px" href="'+href+'" target="_blank" rel="noopener">إرسال تذكير</a>':'<span class="note">لا يوجد رقم هاتف</span>')+'</td></tr>';
-    }).join('');
-    const listText='قائمة المتأخرين في '+g.name+'\n'+g.list.map((x,i)=>(i+1)+'. '+x.s.name+' — '+fmt(x.rest)+' XOF').join('\n')+'\nالإجمالي: '+fmt(g.total)+' XOF';
-    return '<section class="card"><div class="head"><div><h2>'+esc(g.name)+'</h2><span class="muted">'+g.list.length+' طالب · المتبقي '+fmt(g.total)+' XOF</span></div>'+
-      '<div class="stripe"><button class="small" data-act="exportDebtsCls" data-cls="'+esc(g.key)+'">تصدير هذا الصف (Excel)</button>'+
-      '<a class="small" href="https://wa.me/?text='+encodeURIComponent(listText)+'" target="_blank" rel="noopener">إرسال القائمة واتساب</a></div></div>'+
-      '<div class="scroll"><table><thead><tr><th>الاسم</th><th>ولي الأمر</th><th>المستحق</th><th>المدفوع</th><th>المتبقي</th><th>تذكير</th></tr></thead><tbody>'+body+'</tbody></table></div></section>';
-  }).join('');
-  return '<header class="head"><div><h1>'+t('تذكير المتأخرين','Relances impayés')+'</h1><span class="muted">قائمة لكل صف بالطلاب الذين لديهم رصيد متبقٍ</span></div></header>'+banner()+msgHtml()+
-  '<div class="grid"><div class="kpi"><span class="muted">عدد المتأخرين</span><b class="num">'+count+'</b></div><div class="kpi"><span class="muted">إجمالي المتبقي (XOF)</span><b class="num">'+fmt(total)+'</b></div><div class="kpi"><span class="muted">أقساط مستحقة</span><b class="num">'+past.length+' / '+YEAR.installments.length+'</b></div></div>'+
+  const total=sumOf(all,x=>x.rest);
+  const clsOpts='<option value="all">كل الأقسام</option>'+CLASSES.map(c=>'<option value="'+c.id+'"'+(remCls===c.id?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('');
+  return '<header class="head"><div><h1>'+t('تذكير المتأخرين','Relances impayés')+'</h1><span class="muted">الطلاب الذين لديهم رصيد متبقٍ</span></div></header>'+banner()+msgHtml()+
+  '<div class="grid"><div class="kpi"><span class="muted">عدد المتأخرين</span><b class="num">'+all.length+'</b></div><div class="kpi"><span class="muted">إجمالي المتبقي (XOF)</span><b class="num">'+fmt(total)+'</b></div><div class="kpi"><span class="muted">أقساط مستحقة</span><b class="num">'+past.length+' / '+YEAR.installments.length+'</b></div></div>'+
   '<section class="card"><h2>الأقساط المستحقة</h2><div class="chip-list">'+(past.length?past.map(i=>'<span class="pill warn">'+esc(i.label)+' · '+esc(i.due)+'</span>').join(' '):'<span class="muted">لا يوجد قسط مستحق بعد.</span>')+'</div></section>'+
-  (groups.length?sections:'<section class="card"><div class="empty"><span>لا يوجد أي رصيد متبقٍ.</span></div></section>')+
-  '<section class="card"><div class="stripe"><button class="small" data-act="exportDebts">تصدير كل المتأخرين (Excel)</button><button class="small" data-act="exportStudents">تصدير كل الطلاب (Excel)</button></div><span class="note">زر الواتساب لكل طالب يفتح الرسالة جاهزة. زر "إرسال القائمة" يرسل قائمة الصف كاملة. الملف المصدّر يُفتح في Excel.</span></section>';
+  '<section class="card"><div class="head"><h2>قائمة المتبقي حسب الصف</h2><div class="stripe"><button class="small" data-act="exportDebts">تصدير المتأخرين (Excel)</button><button class="small" data-act="exportStudents">تصدير كل الطلاب (Excel)</button></div></div>'+
+  '<div class="row"><label class="f">بحث بالاسم أو الهاتف<input type="search" id="remQ" value="'+esc(remQ)+'" placeholder="اكتب اسم الطالب" oninput="window.__rq&&window.__rq(this.value)"></label>'+
+  '<label class="f">القسم<select data-change="remCls">'+clsOpts+'</select></label></div>'+
+  '<div id="remBox">'+remTableHtml()+'</div>'+
+  '<span class="note">زر الواتساب يفتح الرسالة جاهزة للإرسال من هاتفك. الملف المصدّر يُفتح في Excel.</span></section>';
 }
 
 /* ---------- Rooms and beds ---------- */
@@ -7014,7 +7026,6 @@ document.addEventListener('click',function(e){
     case 'stPreset': applyPreset(a.dataset.preset); break;
     case 'stDel': removeStaff(a.dataset.id); break;
     case 'exportDebts': exportDebts(); break;
-    case 'exportDebtsCls': exportDebts(a.dataset.cls); break;
     case 'exportStudents': exportStudents(); break;
     case 'selVisible': lastStuRows.forEach(s=>stuSel.add(s.id)); render(); break;
     case 'selInvert': lastStuRows.forEach(s=>{if(stuSel.has(s.id))stuSel.delete(s.id);else stuSel.add(s.id);}); render(); break;
@@ -7149,6 +7160,7 @@ document.addEventListener('change',function(e){
   if(k==='supCls'&&SESSION&&SESSION.role==='person'){const p=personNow();if(p&&!p.sg&&p.cls){render();return;}}
   if(k==='selStu'){selSid=el.value||null;lastRecNo=null;printKind=null;msg=null;render();}
   if(k==='stuCls'){stuCls=el.value;render();}
+  if(k==='remCls'){remCls=el.value;render();}
   if(k==='impClass'){impDefCls=el.value;render();}
   if(k==='stuGender'){stuGender=el.value;render();}
   if(k==='stuSec'){stuSec=el.value;render();}

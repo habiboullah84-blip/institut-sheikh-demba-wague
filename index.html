@@ -3821,11 +3821,26 @@ function vReminders(){
   return '<header class="head"><div><h1>'+t('تذكير المتأخرين','Relances impayés')+'</h1><span class="muted">الطلاب الذين لديهم رصيد متبقٍ</span></div></header>'+banner()+msgHtml()+
   '<div class="grid"><div class="kpi"><span class="muted">عدد المتأخرين</span><b class="num">'+all.length+'</b></div><div class="kpi"><span class="muted">إجمالي المتبقي (XOF)</span><b class="num">'+fmt(total)+'</b></div><div class="kpi"><span class="muted">أقساط مستحقة</span><b class="num">'+past.length+' / '+YEAR.installments.length+'</b></div></div>'+
   '<section class="card"><h2>الأقساط المستحقة</h2><div class="chip-list">'+(past.length?past.map(i=>'<span class="pill warn">'+esc(i.label)+' · '+esc(i.due)+'</span>').join(' '):'<span class="muted">لا يوجد قسط مستحق بعد.</span>')+'</div></section>'+
-  '<section class="card"><div class="head"><h2>قائمة المتبقي حسب الصف</h2><div class="stripe"><button class="small" data-act="exportDebts">تصدير المتأخرين (Excel)</button><button class="small" data-act="exportStudents">تصدير كل الطلاب (Excel)</button></div></div>'+
+  '<section class="card"><div class="head"><h2>قائمة المتبقي حسب الصف</h2><div class="stripe"><button class="small" data-act="exportRemCls">تصدير أسماء الصف المختار (Excel)</button><button class="small" data-act="exportRemAllCls">ملف منفصل لكل صف</button><button class="small" data-act="exportDebts">تصدير المتأخرين (Excel)</button><button class="small" data-act="exportStudents">تصدير كل الطلاب (Excel)</button></div></div>'+
   '<div class="row"><label class="f">بحث بالاسم أو الهاتف<input type="search" id="remQ" value="'+esc(remQ)+'" placeholder="اكتب اسم الطالب" oninput="window.__rq&&window.__rq(this.value)"></label>'+
   '<label class="f">القسم<select data-change="remCls">'+clsOpts+'</select></label></div>'+
   '<div id="remBox">'+remTableHtml()+'</div>'+
   '<span class="note">زر الواتساب يفتح الرسالة جاهزة للإرسال من هاتفك. الملف المصدّر يُفتح في Excel.</span></section>';
+}
+
+// تصدير أسماء المتأخرين: للصف المختار، أو ملف لكل صف
+const REM_HEAD=['الرقم','الاسم','القسم','ولي الأمر','الهاتف','المستحق','المدفوع','المتبقي'];
+function remExportRows(list){return list.map(x=>[x.s.id,x.s.name,clsName(x.s.cls),x.s.guardian,x.s.phone,x.due,x.paid,x.rest]);}
+function exportRemCls(){
+  const rows=remFiltered();
+  if(!rows.length){setMsg('لا توجد أسماء لتصديرها.','err');return render();}
+  const nm=remCls==='all'?'المتأخرون-كل-الصفوف':'المتأخرون-'+clsName(remCls);
+  exportCsv(nm,REM_HEAD,remExportRows(rows));
+}
+async function exportRemAllCls(){
+  const groups=CLASSES.map(c=>({c,rows:remWithDebt().filter(x=>x.s.cls===c.id)})).filter(g=>g.rows.length);
+  if(!groups.length){setMsg('لا يوجد متأخرون لتصديرهم.','err');return render();}
+  for(const g of groups){await exportCsv('متأخرو-'+g.c.ar,REM_HEAD,remExportRows(g.rows));await new Promise(r=>setTimeout(r,400));}
 }
 
 /* ---------- Rooms and beds ---------- */
@@ -7026,6 +7041,8 @@ document.addEventListener('click',function(e){
     case 'stPreset': applyPreset(a.dataset.preset); break;
     case 'stDel': removeStaff(a.dataset.id); break;
     case 'exportDebts': exportDebts(); break;
+    case 'exportRemCls': exportRemCls(); break;
+    case 'exportRemAllCls': exportRemAllCls(); break;
     case 'exportStudents': exportStudents(); break;
     case 'selVisible': lastStuRows.forEach(s=>stuSel.add(s.id)); render(); break;
     case 'selInvert': lastStuRows.forEach(s=>{if(stuSel.has(s.id))stuSel.delete(s.id);else stuSel.add(s.id);}); render(); break;

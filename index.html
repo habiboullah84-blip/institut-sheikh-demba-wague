@@ -10,8 +10,11 @@
 @media print{.fl-bar,.stripe,.fl-name{display:none}}
 #prnArea{display:none}
 @media print{
- body.prn-on > *:not(#prnArea){display:none!important}
- body.prn-on #prnArea{display:block!important;direction:rtl;color:#000;font-family:Arial,sans-serif;padding:10mm}
+ html,html body.prn-on,html:not([data-theme="dark"]) body.prn-on,html:not([data-theme="dark"]) body.prn-on.prn-on{background-color:#fff!important;background-image:none!important}
+ body.prn-on::before,body.prn-on::after,html::before,html::after{display:none!important;background-image:none!important}
+ body.prn-on *{visibility:hidden!important}
+ body.prn-on #prnArea,body.prn-on #prnArea *{visibility:visible!important}
+ body.prn-on #prnArea{position:absolute;left:0;top:0;width:100%;display:block!important;background:#fff;direction:rtl;color:#000;font-family:Arial,sans-serif;padding:10mm;box-sizing:border-box}
  #prnArea .prn-head{text-align:center;margin-bottom:8mm}
  #prnArea .prn-head h2{margin:4px 0;font-size:20px}
  #prnArea table{width:100%;border-collapse:collapse}

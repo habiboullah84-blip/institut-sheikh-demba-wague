@@ -1,4 +1,13 @@
 <!doctype html><html><head><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0F4D3A"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="معهد دمبا"><link rel="apple-touch-icon" href="icon-192.png"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}.rem-grp td{background:#F3EBD3;color:#0B3A24;padding:8px 10px;font-size:14px}
+.fl-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.fl-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0}
+.fl-bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.fl-bar select,.fl-bar input{min-height:42px;flex:1 1 160px;border-radius:12px}
+.fl-name{display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;cursor:pointer;text-align:start;color:inherit;font:inherit}
+.fl-name b{display:block}
+.fl-name small{display:block;opacity:.7}
+.fl-table tbody tr:nth-child(even){background:rgba(0,0,0,.02)}
+@media print{.fl-bar,.stripe,.fl-name{display:none}}
 </style></head><body>
 <title>الأصل معهد الشيخ دمبا واقي للدرسات الإسلامية 2-26</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2310,6 +2319,54 @@ function feeHitsHtml(q){
   if(!all.length)return '<span class="note">لا يوجد طالب بهذا الاسم.</span>';
   return all.slice(0,30).map(s=>'<button class="small'+(selSid===s.id?' on':'')+'" data-act="feeSelect" data-id="'+esc(s.id)+'">'+esc(s.name)+' · '+esc(clsName(s.cls))+'</button>').join('')+(all.length>30?'<span class="note">'+all.length+' نتيجة، اكتب أكثر لتضييق البحث.</span>':'');
 }
+// ---------- قائمة الرسوم: جدول الطلاب مع الرصيد والفلاتر ----------
+let feeLstQ='', feeLstCls='all', feeLstStatus='all', feeLstSort='rest';
+const FEE_ST={ok:['مسدد','ok'],warn:['مدفوع جزئيًا','warn'],bad:['متأخر','bad']};
+function feeRows(){
+  const q=feeLstQ.trim().toLowerCase();
+  const stOf=(p,r)=>r<=0?'ok':p>0?'warn':'bad';
+  const cmp={rest:(a,b)=>b.rest-a.rest,paid:(a,b)=>b.paid-a.paid,name:(a,b)=>String(a.s.name||'').localeCompare(String(b.s.name||''),'ar')}[feeLstSort]||((a,b)=>b.rest-a.rest);
+  return D.students.map(s=>{const paid=paidOf(s.id),rest=restOf(s.id);return {s,due:dueOf(s.id),paid,rest,st:stOf(paid,rest)};})
+    .filter(x=>feeLstCls==='all'||x.s.cls===feeLstCls)
+    .filter(x=>feeLstStatus==='all'||x.st===feeLstStatus)
+    .filter(x=>!q||String(x.s.name||'').toLowerCase().includes(q)||String(x.s.id||'').toLowerCase().includes(q))
+    .sort(cmp);
+}
+function feesTableHtml(rows){
+  if(!rows.length)return '<div class="empty"><span>لا توجد نتائج مطابقة.</span></div>';
+  const body=rows.map(x=>{
+    const [lab,cl]=FEE_ST[x.st];
+    const digits=String(x.s.phone||'').replace(/\D/g,'');
+    const num=digits.length===8?'223'+digits:digits;
+    const text='السلام عليكم، نذكّركم بأن المتبقي من رسوم الطالب '+x.s.name+' هو '+fmt(x.rest)+' XOF. شكرًا لكم.';
+    const wa=(x.rest>0&&num)?'<a class="small btn" style="min-height:34px" href="https://wa.me/'+num+'?text='+encodeURIComponent(text)+'" target="_blank" rel="noopener">واتساب</a>':'';
+    return '<tr><td><button class="fl-name" data-act="feeSel" data-sid="'+esc(x.s.id)+'">'+avatar(x.s)+'<span><b>'+esc(x.s.name)+'</b><small class="num">'+esc(x.s.id)+'</small></span></button></td>'+
+      '<td>'+esc(clsName(x.s.cls))+'</td><td class="num">'+fmt(x.due)+'</td><td class="num">'+fmt(x.paid)+'</td><td class="num"><b>'+fmt(x.rest)+'</b></td><td><span class="pill '+cl+'">'+lab+'</span></td><td>'+wa+'</td></tr>';
+  }).join('');
+  return '<div class="scroll"><table class="fl-table"><thead><tr><th>الطالب</th><th>الصف</th><th>المطلوب</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>';
+}
+window.__fq=function(v){feeLstQ=v;const b=$('#feeLstBox');if(b)b.innerHTML=feesTableHtml(feeRows());};
+function feesListHtml(){
+  const all=D.students.map(s=>({due:dueOf(s.id),paid:paidOf(s.id),rest:restOf(s.id)}));
+  const totDue=sumOf(all,x=>x.due), totPaid=sumOf(all,x=>x.paid), totRest=sumOf(all,x=>x.rest);
+  const late=all.filter(x=>x.rest>0).length;
+  const clsOpts='<option value="all">جميع الصفوف</option>'+CLASSES.map(c=>'<option value="'+c.id+'"'+(feeLstCls===c.id?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('');
+  const stOpts=[['all','جميع الحالات'],['bad','متأخر'],['warn','مدفوع جزئيًا'],['ok','مسدد']].map(([v,l])=>'<option value="'+v+'"'+(feeLstStatus===v?' selected':'')+'>'+l+'</option>').join('');
+  const sortOpts=[['rest','الأعلى متبقيًا'],['paid','الأعلى مدفوعًا'],['name','الاسم']].map(([v,l])=>'<option value="'+v+'"'+(feeLstSort===v?' selected':'')+'>'+l+'</option>').join('');
+  return '<section class="card fl"><div class="fl-top"><div><h2>قائمة المتأخرين</h2><span class="note">'+late+' طالب بمتأخرات '+fmt(totRest)+' XOF</span></div>'+
+  '<div class="stripe"><button class="small" data-act="printFees">طباعة</button><button class="small" data-act="exportFeesList">تصدير (Excel)</button></div></div>'+
+  '<div class="fl-kpis"><div class="kpi"><span class="muted">إجمالي المستحق</span><b class="num">'+fmt(totDue)+' XOF</b></div><div class="kpi"><span class="muted">إجمالي المدفوع</span><b class="num" style="color:var(--ok)">'+fmt(totPaid)+' XOF</b></div><div class="kpi"><span class="muted">إجمالي المتأخرات</span><b class="num" style="color:var(--warn)">'+fmt(totRest)+' XOF</b></div></div>'+
+  '<div class="fl-bar"><select data-change="feeLstStatus" aria-label="الحالة">'+stOpts+'</select><select data-change="feeLstCls" aria-label="الصف">'+clsOpts+'</select>'+
+  '<input type="search" id="feeLstQ" value="'+esc(feeLstQ)+'" placeholder="بحث بالاسم أو الرقم" oninput="window.__fq&&window.__fq(this.value)" aria-label="بحث">'+
+  '<select data-change="feeLstSort" aria-label="الترتيب">'+sortOpts+'</select></div>'+
+  '<div id="feeLstBox">'+feesTableHtml(feeRows())+'</div></section>';
+}
+function exportFeesList(){
+  const rows=feeRows();
+  if(!rows.length){setMsg('لا توجد أسماء لتصديرها.','err');return render();}
+  exportCsv('قائمة-الرسوم',['الرقم','الاسم','الصف','المستحق','المدفوع','المتبقي','الحالة'],rows.map(x=>[x.s.id,x.s.name,clsName(x.s.cls),x.due,x.paid,x.rest,FEE_ST[x.st][0]]));
+}
+
 function vFees(){
   const sel=student(selSid);
   let acct='<p class="muted">'+(D.students.length?'اختر طالبًا لعرض حسابه وتسجيل دفعة.':'لا يوجد طلاب بعد. سجّل طالبًا من صفحة الطلاب أولًا.')+'</p>';
@@ -2347,6 +2404,7 @@ function vFees(){
   }
   return '<header class="head"><div><h1>'+t('الرسوم والإيصالات','Frais et reçus')+'</h1><span class="muted">تسجيل الدفعات وتعديل رسوم الطلاب</span></div></header>'+
   banner()+msgHtml()+
+  feesListHtml()+
   '<section class="card"><label class="f">ابحث عن الطالب بالاسم<input type="search" id="feeQ" dir="rtl" autocomplete="off" value="'+esc(feeQ)+'" placeholder="اكتب الاسم أو جزءًا منه" style="min-height:44px"></label>'+
   '<div id="feeHits" class="chip-list" style="margin-top:10px">'+feeHitsHtml(feeQ)+'</div></section>'+
   '<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start"><section class="card" style="flex:3 1 420px;min-width:0">'+acct+adjust+'</section>'+
@@ -7049,6 +7107,9 @@ document.addEventListener('click',function(e){
     case 'stPreset': applyPreset(a.dataset.preset); break;
     case 'stDel': removeStaff(a.dataset.id); break;
     case 'exportDebts': exportDebts(); break;
+    case 'exportFeesList': exportFeesList(); break;
+    case 'printFees': window.print(); break;
+    case 'feeSel': selSid=a.dataset.sid; lastRecNo=null; printKind=null; msg=null; render(); break;
     case 'exportRemCls': exportRemCls(); break;
     case 'exportRemAllCls': exportRemAllCls(); break;
     case 'exportStudents': exportStudents(); break;
@@ -7186,6 +7247,9 @@ document.addEventListener('change',function(e){
   if(k==='selStu'){selSid=el.value||null;lastRecNo=null;printKind=null;msg=null;render();}
   if(k==='stuCls'){stuCls=el.value;render();}
   if(k==='remCls'){remCls=el.value;render();}
+  if(k==='feeLstStatus'){feeLstStatus=el.value;render();}
+  if(k==='feeLstCls'){feeLstCls=el.value;render();}
+  if(k==='feeLstSort'){feeLstSort=el.value;render();}
   if(k==='impClass'){impDefCls=el.value;render();}
   if(k==='stuGender'){stuGender=el.value;render();}
   if(k==='stuSec'){stuSec=el.value;render();}

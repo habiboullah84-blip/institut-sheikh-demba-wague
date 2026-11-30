@@ -8,6 +8,15 @@
 .fl-name small{display:block;opacity:.7}
 .fl-table tbody tr:nth-child(even){background:rgba(0,0,0,.02)}
 @media print{.fl-bar,.stripe,.fl-name{display:none}}
+#prnArea{display:none}
+@media print{
+ body.prn-on > *:not(#prnArea){display:none!important}
+ body.prn-on #prnArea{display:block!important;direction:rtl;color:#000;font-family:Arial,sans-serif;padding:10mm}
+ #prnArea .prn-head{text-align:center;margin-bottom:8mm}
+ #prnArea .prn-head h2{margin:4px 0;font-size:20px}
+ #prnArea table{width:100%;border-collapse:collapse}
+ #prnArea th,#prnArea td{border:1px solid #333;padding:6px 8px;font-size:14px;text-align:start}
+}
 </style></head><body>
 <title>الأصل معهد الشيخ دمبا واقي للدرسات الإسلامية 2-26</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2354,12 +2363,27 @@ function feesListHtml(){
   const stOpts=[['all','جميع الحالات'],['bad','متأخر'],['warn','مدفوع جزئيًا'],['ok','مسدد']].map(([v,l])=>'<option value="'+v+'"'+(feeLstStatus===v?' selected':'')+'>'+l+'</option>').join('');
   const sortOpts=[['rest','الأعلى متبقيًا'],['paid','الأعلى مدفوعًا'],['name','الاسم']].map(([v,l])=>'<option value="'+v+'"'+(feeLstSort===v?' selected':'')+'>'+l+'</option>').join('');
   return '<section class="card fl"><div class="fl-top"><div><h2>قائمة المتأخرين</h2><span class="note">'+late+' طالب بمتأخرات '+fmt(totRest)+' XOF</span></div>'+
-  '<div class="stripe"><button class="small" data-act="printFees">طباعة</button><button class="small" data-act="exportFeesList">تصدير (Excel)</button></div></div>'+
+  '<div class="stripe"><button class="small" data-act="printClsNames">طباعة أسماء الصف</button><button class="small" data-act="printFees">طباعة</button><button class="small" data-act="exportFeesList">تصدير (Excel)</button></div></div>'+
   '<div class="fl-kpis"><div class="kpi"><span class="muted">إجمالي المستحق</span><b class="num">'+fmt(totDue)+' XOF</b></div><div class="kpi"><span class="muted">إجمالي المدفوع</span><b class="num" style="color:var(--ok)">'+fmt(totPaid)+' XOF</b></div><div class="kpi"><span class="muted">إجمالي المتأخرات</span><b class="num" style="color:var(--warn)">'+fmt(totRest)+' XOF</b></div></div>'+
   '<div class="fl-bar"><select data-change="feeLstStatus" aria-label="الحالة">'+stOpts+'</select><select data-change="feeLstCls" aria-label="الصف">'+clsOpts+'</select>'+
   '<input type="search" id="feeLstQ" value="'+esc(feeLstQ)+'" placeholder="بحث بالاسم أو الرقم" oninput="window.__fq&&window.__fq(this.value)" aria-label="بحث">'+
   '<select data-change="feeLstSort" aria-label="الترتيب">'+sortOpts+'</select></div>'+
   '<div id="feeLstBox">'+feesTableHtml(feeRows())+'</div></section>';
+}
+// طباعة أسماء طلاب صف محدَّد فقط
+function printClsNames(cid){
+  if(!cid||cid==='all'){setMsg('اختر الصف أولًا من قائمة الصفوف، ثم اطبع الأسماء.','err');return render();}
+  const list=D.students.filter(s=>s.cls===cid).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));
+  if(!list.length){setMsg('لا يوجد طلاب في هذا الصف.','err');return render();}
+  let box=document.getElementById('prnArea');
+  if(!box){box=document.createElement('div');box.id='prnArea';document.body.appendChild(box);}
+  const rows=list.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.id)+'</td></tr>').join('');
+  box.innerHTML='<div class="prn-head"><b>'+esc(PS.arName)+'</b><h2>'+esc(clsName(cid))+'</h2><span>عدد الطلاب: '+list.length+' · '+esc(TODAY)+'</span></div>'+
+    '<table><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  document.body.classList.add('prn-on');
+  const done=()=>{document.body.classList.remove('prn-on');window.removeEventListener('afterprint',done);};
+  window.addEventListener('afterprint',done);
+  window.print();
 }
 function exportFeesList(){
   const rows=feeRows();
@@ -4026,7 +4050,7 @@ function extraFiltersHtml(){
 function studentsToolbar(){
   const item=(act,label)=>'<button data-act="'+act+'" style="width:100%;justify-content:flex-start;text-align:start;border:0;background:transparent">'+label+'</button>';
   const menu=stuMenuOpen?'<div role="menu" style="position:absolute;top:100%;inset-inline-end:0;z-index:20;min-width:240px;margin-top:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:2px;box-shadow:0 8px 24px rgba(0,0,0,.15)">'+
-    item('stuExcel','تصدير أسماء الصف (Excel)')+item('stuPrint','تصدير PDF / طباعة القائمة')+item('stuTrash','سلة المحذوفات')+'<hr style="border:0;border-top:1px solid var(--line);margin:4px 0">'+(canAddPeople()?item('stuImport','استيراد من Excel / ملف'):'')+'</div>':'';
+    item('stuExcel','تصدير أسماء الصف (Excel)')+item('stuPrintNames','طباعة أسماء الصف')+item('stuPrint','تصدير PDF / طباعة القائمة')+item('stuTrash','سلة المحذوفات')+'<hr style="border:0;border-top:1px solid var(--line);margin:4px 0">'+(canAddPeople()?item('stuImport','استيراد من Excel / ملف'):'')+'</div>':'';
   return '<div class="stripe" style="align-items:center">'+(canAddPeople()?'<button class="primary" data-act="stuAdd">+ إضافة طالب</button>':'')+''+stuDelAllBar()+
     '<div style="position:relative"><button data-act="stuMenu" aria-expanded="'+stuMenuOpen+'">المزيد ⋯</button>'+menu+'</div></div>';
 }
@@ -7108,6 +7132,8 @@ document.addEventListener('click',function(e){
     case 'stDel': removeStaff(a.dataset.id); break;
     case 'exportDebts': exportDebts(); break;
     case 'exportFeesList': exportFeesList(); break;
+    case 'printClsNames': printClsNames(feeLstCls); break;
+    case 'stuPrintNames': stuMenuOpen=false; printClsNames(stuCls); break;
     case 'printFees': window.print(); break;
     case 'feeSel': selSid=a.dataset.sid; lastRecNo=null; printKind=null; msg=null; render(); break;
     case 'exportRemCls': exportRemCls(); break;

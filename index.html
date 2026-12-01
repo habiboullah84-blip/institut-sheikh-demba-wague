@@ -2518,8 +2518,7 @@ function vFees(){
     }
   }
   return '<header class="head"><div><h1>'+t('الرسوم والإيصالات','Frais et reçus')+'</h1><span class="muted">تسجيل الدفعات وتعديل رسوم الطلاب</span></div></header>'+
-  feesBarHtml()+banner()+msgHtml()+
-  feesListHtml()+
+  banner()+msgHtml()+
   '<section class="card"><label class="f">ابحث عن الطالب بالاسم<input type="search" id="feeQ" dir="rtl" autocomplete="off" value="'+esc(feeQ)+'" placeholder="اكتب الاسم أو جزءًا منه" style="min-height:44px"></label>'+
   '<div id="feeHits" class="chip-list" style="margin-top:10px">'+feeHitsHtml(feeQ)+'</div></section>'+
   '<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start"><section class="card" style="flex:3 1 420px;min-width:0">'+acct+adjust+'</section>'+
@@ -4001,6 +4000,7 @@ function vReminders(){
   const clsOpts='<option value="all">كل الأقسام</option>'+CLASSES.map(c=>'<option value="'+c.id+'"'+(remCls===c.id?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('');
   return '<header class="head"><div><h1>'+t('تذكير المتأخرين','Relances impayés')+'</h1><span class="muted">الطلاب الذين لديهم رصيد متبقٍ</span></div></header>'+banner()+msgHtml()+
   '<div class="grid"><div class="kpi"><span class="muted">عدد المتأخرين</span><b class="num">'+all.length+'</b></div><div class="kpi"><span class="muted">إجمالي المتبقي (XOF)</span><b class="num">'+fmt(total)+'</b></div><div class="kpi"><span class="muted">أقساط مستحقة</span><b class="num">'+past.length+' / '+YEAR.installments.length+'</b></div></div>'+
+  feesBarHtml()+feesListHtml()+
   '<section class="card"><h2>الأقساط المستحقة</h2><div class="chip-list">'+(past.length?past.map(i=>'<span class="pill warn">'+esc(i.label)+' · '+esc(i.due)+'</span>').join(' '):'<span class="muted">لا يوجد قسط مستحق بعد.</span>')+'</div></section>'+
   '<section class="card"><div class="head"><h2>قائمة المتبقي حسب الصف</h2><div class="stripe"><button class="small" data-act="exportRemCls">تصدير أسماء الصف المختار (Excel)</button><button class="small" data-act="exportRemAllCls">ملف منفصل لكل صف</button><button class="small" data-act="exportDebts">تصدير المتأخرين (Excel)</button><button class="small" data-act="exportStudents">تصدير كل الطلاب (Excel)</button></div></div>'+
   '<div class="row"><label class="f">بحث بالاسم أو الهاتف<input type="search" id="remQ" value="'+esc(remQ)+'" placeholder="اكتب اسم الطالب" oninput="window.__rq&&window.__rq(this.value)"></label>'+
@@ -7227,8 +7227,8 @@ document.addEventListener('click',function(e){
     case 'stuPrintNames': stuMenuOpen=false; printClsNames(stuCls); break;
     case 'printFees': window.print(); break;
     case 'feeDirect': {const sid=a.dataset.sid; if(directConfirm!==sid){directConfirm=sid;refreshFeeList();setTimeout(()=>{if(directConfirm===sid){directConfirm=null;refreshFeeList();}},6000);}else{payDirect(sid);} break;}
-    case 'feePay': selSid=a.dataset.sid; lastRecNo=null; printKind=null; msg=null; render(); setTimeout(()=>{const e=document.getElementById('payAmt');const st=student(selSid);if(e&&st){e.value=restOf(st.id);e.scrollIntoView({behavior:'smooth',block:'center'});e.focus();}},80); break;
-    case 'feeSel': selSid=a.dataset.sid; lastRecNo=null; printKind=null; msg=null; render(); break;
+    case 'feePay': selSid=a.dataset.sid; lastRecNo=null; printKind=null; msg=null; route='fees'; history.replaceState(null,'','#fees'); render(); setTimeout(()=>{const e=document.getElementById('payAmt');const st=student(selSid);if(e&&st){e.value=restOf(st.id);e.scrollIntoView({behavior:'smooth',block:'center'});e.focus();}},80); break;
+    case 'feeSel': selSid=a.dataset.sid; lastRecNo=null; printKind=null; msg=null; route='fees'; history.replaceState(null,'','#fees'); render(); window.scrollTo(0,0); break;
     case 'exportRemCls': exportRemCls(); break;
     case 'exportRemAllCls': exportRemAllCls(); break;
     case 'exportStudents': exportStudents(); break;

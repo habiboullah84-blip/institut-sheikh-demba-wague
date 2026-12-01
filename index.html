@@ -2334,7 +2334,7 @@ function vStudents(){
 
 function vClasses(){
   return '<header class="head"><div><h1>'+t('الأقسام والمستويات','Classes et niveaux')+'</h1><span class="muted">الرسوم السنوية حسب القسم</span></div></header>'+
-  '<div class="grid">'+CLASSES.map(c=>{const n=D.students.filter(s=>s.cls===c.id).length;return '<div class="class-card"><h2>'+esc(t(c.ar,c.fr))+'</h2><span class="muted">'+n+' طالبًا</span><span class="num">الرسوم السنوية: '+fmt(c.fee)+' XOF</span></div>';}).join('')+'</div>'+
+  '<div class="grid">'+CLASSES.map(c=>{const n=D.students.filter(s=>s.cls===c.id).length;return '<div class="class-card"><h2>'+esc(t(c.ar,c.fr))+'</h2><span class="muted">'+n+' طالبًا</span><span class="num">الرسوم السنوية: '+fmt(c.fee)+' XOF</span>'+(c.mergedInto?'<span class="pill warn">مدموج في '+esc(clsName(c.mergedInto))+'</span><button class="small" data-act="clsUndo" data-id="'+esc(c.id)+'">فك الدمج</button>':'')+'</div>';}).join('')+'</div>'+
   '<span class="note">الأقسام والرسوم الأساسية ثابتة. يمكن تعديل رسوم طالب بعينه من صفحة الرسوم.</span>';
 }
 
@@ -4420,8 +4420,8 @@ function clsMergeHtml(){
     const names=mergeDraft.from.map(id=>clsName(id)).join('، ');
     const cnt=D.students.filter(s=>mergeDraft.from.includes(s.cls)).length;
     return '<section class="card cls-merge"><h2>تأكيد دمج الأقسام</h2>'+
-      '<p>سيُنقل <b class="num">'+cnt+'</b> طالبًا من: <b>'+esc(names)+'</b> إلى <b>'+esc(clsName(mergeDraft.target))+'</b>، ثم تُحذف الأقسام المدموجة.</p>'+
-      '<span class="note">بيانات الطلاب (النتائج والحضور والدفعات) تبقى كما هي.</span>'+
+      '<p>سيُنقل <b class="num">'+cnt+'</b> طالبًا من: <b>'+esc(names)+'</b> إلى <b>'+esc(clsName(mergeDraft.target))+'</b>.</p>'+
+      '<span class="note">الأقسام المدموجة تبقى محفوظة ولا تُحذف، ويمكنك فك الدمج لاحقًا وإعادة الطلاب إلى أقسامهم. بيانات الطلاب (النتائج والحضور والدفعات) تبقى كما هي.</span>'+
       '<div class="stripe" style="margin-top:10px"><button class="primary" data-act="clsMergeYes"'+dis()+'>تأكيد الدمج</button><button data-act="clsMergeCancel">إلغاء</button></div></section>';
   }
   return '<section class="card cls-merge"><div class="head"><div><h2>دمج أقسام</h2><span class="note">حدّد الأقسام التي تريد جمعها، ثم اختر القسم الذي يبقى. تُنقل طلاب الأقسام الأخرى إليه.</span></div></div>'+
@@ -4438,19 +4438,38 @@ async function clsMergeDo(){
   }
   let moved=0;
   for(const st of D.students.filter(x=>from.includes(x.cls))){
-    const ok=await guardedWrite('student:'+st.id,()=>DB.collection('students').doc(st.id).update({cls:target}));
+    const prev=st.cls;
+    const ok=await guardedWrite('student:'+st.id,()=>DB.collection('students').doc(st.id).update({cls:target,prevCls:prev}));
     if(!ok){mergeDraft=null;return;}
     moved++;
   }
-  const rest=CLASSES.filter(c=>!from.includes(c.id)).map((c,i)=>({...c,ord:i+1}));
-  if(!(await saveClassesAll(rest))){mergeDraft=null;return;}
-  for(const id of from){await guardedWrite('class-del:'+id,()=>DB.collection('classes').doc(id).delete());}
+  // الأقسام المدموجة تبقى محفوظة وتُعلَّم، ويمكن فك الدمج لاحقًا
+  const marked=CLASSES.map(c=>from.includes(c.id)?{...c,mergedInto:target}:c);
+  if(!(await saveClassesAll(marked))){mergeDraft=null;return;}
   journal('دمج '+from.length+' قسمًا في '+clsName(target)+' ونقل '+moved+' طالبًا');
   mergeDraft=null;
   setMsg('تم الدمج ونقل '+moved+' طالبًا إلى '+clsName(target)+'.','ok');
   render();
 }
-async function saveClassesAll(list){for(const c of list){const ok=await guardedWrite('class:'+c.id,()=>DB.collection('classes').doc(c.id).set({ar:c.ar,fr:c.fr,fee:c.fee,ord:c.ord}));if(!ok)return false;}return true;}
+// فك الدمج: يعيد الطلاب المنقولين إلى قسمهم الأصلي ويرفع العلامة
+async function clsUndoMerge(id){
+  if(!canAddPeople())return denyPeople();
+  const c=CLASSES.find(x=>x.id===id);
+  if(!c||!c.mergedInto)return;
+  const tgt=c.mergedInto;
+  const back=D.students.filter(s=>s.cls===tgt&&s.prevCls===id);
+  let n=0;
+  for(const st of back){
+    const ok=await guardedWrite('student:'+st.id,()=>DB.collection('students').doc(st.id).update({cls:id,prevCls:null}));
+    if(!ok)return;
+    n++;
+  }
+  if(!(await saveClassesAll(CLASSES.map(x=>x.id===id?{...x,mergedInto:null}:x))))return;
+  journal('فك دمج '+clsName(id)+' وإعادة '+n+' طالبًا');
+  setMsg('تم فك الدمج وإعادة '+n+' طالبًا إلى '+clsName(id)+'.','ok');
+  render();
+}
+async function saveClassesAll(list){for(const c of list){const ok=await guardedWrite('class:'+c.id,()=>DB.collection('classes').doc(c.id).set({ar:c.ar,fr:c.fr,fee:c.fee,ord:c.ord,mergedInto:c.mergedInto||null}));if(!ok)return false;}return true;}
 async function saveClass(){
   if(!clsDraft)return;
   const ar=($('#clAr').value||'').trim(), fr=($('#clFr').value||'').trim(), fee=Math.round(Number($('#clFee').value)||0);
@@ -7325,6 +7344,7 @@ document.addEventListener('click',function(e){
       mergeDraft={from,target}; render(); break;
     }
     case 'clsMergeCancel': mergeDraft=null; render(); break;
+    case 'clsUndo': clsUndoMerge(a.dataset.id); break;
     case 'clsMergeYes': clsMergeDo(); break;
     case 'clsCancel': clsDraft=null; render(); break;
     case 'clsDel': deleteClass(a.dataset.id); break;

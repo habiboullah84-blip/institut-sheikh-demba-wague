@@ -20,6 +20,51 @@
  #prnArea table{width:100%;border-collapse:collapse}
  #prnArea th,#prnArea td{border:1px solid #333;padding:6px 8px;font-size:14px;text-align:start}
 }
+
+.fl-h{margin:0 0 2px;font-size:20px;font-weight:800}
+.fl .kpi{border:1px solid #E6E0CF;border-radius:16px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.fl-kpis .kpi b{font-size:19px;font-weight:800;display:block;margin-top:4px}
+.fl-bar select,.fl-bar input{border:1px solid #DDD6C3;background:#fff;font-size:14px}
+.fl-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+.fl-table thead th{background:#F5F2E9;color:#6B6456;font-size:13px;font-weight:700;padding:12px 14px;text-align:start;border-bottom:1px solid #E6E0CF;white-space:nowrap}
+.fl-table tbody td{padding:12px 14px;border-bottom:1px solid #EFEBDD;vertical-align:middle;text-align:start}
+.fl-table tbody tr:hover td{background:#FBF9F3}
+.fl-table td.fl-c-num{text-align:end;white-space:nowrap}
+.fl-table td.fl-rest b{font-size:15px}
+.fl-table .fl-bad td.fl-rest b{color:#B42318}
+.fl-table .fl-warn td.fl-rest b{color:#B54708}
+.fl-table .fl-ok td.fl-rest b{color:#067647}
+.fl-name{display:flex!important;align-items:center;gap:12px;width:100%;min-width:0;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;min-height:0!important;cursor:pointer;text-align:start;color:inherit;font:inherit}
+.fl-name .av{width:40px;height:40px;flex:0 0 40px;border-radius:50%}
+.fl-txt{min-width:0;display:flex;flex-direction:column}
+.fl-txt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:700}
+.fl-txt small{opacity:.6;direction:ltr;text-align:start;font-size:12px}
+.fl-wa{display:inline-flex;align-items:center;min-height:34px;padding:0 14px;border-radius:999px;background:#E7F6EC;color:#067647;font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap}
+@media (max-width:720px){
+ .fl-top{flex-direction:column;align-items:stretch}
+ .fl-top .stripe{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .fl-kpis{grid-template-columns:1fr;gap:8px;margin:12px 0}
+ .fl-kpis .kpi{display:flex;justify-content:space-between;align-items:center;padding:12px 14px}
+ .fl-kpis .kpi b{margin:0;font-size:16px}
+ .fl-bar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .fl-bar input{grid-column:1/-1}
+ .fl-bar select,.fl-bar input{flex:none;min-width:0;width:100%;min-height:44px}
+ .fl-table thead{display:none}
+ .fl-table,.fl-table tbody{display:block;width:100%}
+ .fl .scroll{min-width:0;max-width:100%;overflow-x:visible}
+ .fl-table,.fl-table tbody{width:100%;min-width:0}
+ .fl-table tbody tr{box-sizing:border-box;width:100%;min-width:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);display:grid;gap:12px;padding:14px;margin-bottom:10px;background:#fff;border:1px solid #E6E0CF;border-inline-start:5px solid #D92D20;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+ .fl-table tbody tr.fl-ok{border-inline-start-color:#12B76A}
+ .fl-table tbody tr.fl-warn{border-inline-start-color:#F79009}
+ .fl-table tbody td{display:flex;flex-direction:column;gap:3px;padding:0;border:0;background:none!important;text-align:start;min-width:0;overflow:hidden}
+ .fl-table tbody td::before{content:attr(data-l);font-size:12px;color:#8A8270}
+ .fl-c-name,.fl-c-cls{grid-column:1/-1}
+ .fl-c-name::before,.fl-c-act::before{content:none}
+ .fl-c-st{grid-column:span 2;justify-content:center}
+ .fl-c-act{grid-column:span 1;justify-content:center}
+ .fl-c-num{text-align:start}
+ .fl-rest b{font-size:16px}
+}
 </style></head><body>
 <title>الأصل معهد الشيخ دمبا واقي للدرسات الإسلامية 2-26</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2351,9 +2396,15 @@ function feesTableHtml(rows){
     const digits=String(x.s.phone||'').replace(/\D/g,'');
     const num=digits.length===8?'223'+digits:digits;
     const text='السلام عليكم، نذكّركم بأن المتبقي من رسوم الطالب '+x.s.name+' هو '+fmt(x.rest)+' XOF. شكرًا لكم.';
-    const wa=(x.rest>0&&num)?'<a class="small btn" style="min-height:34px" href="https://wa.me/'+num+'?text='+encodeURIComponent(text)+'" target="_blank" rel="noopener">واتساب</a>':'';
-    return '<tr><td><button class="fl-name" data-act="feeSel" data-sid="'+esc(x.s.id)+'">'+avatar(x.s)+'<span><b>'+esc(x.s.name)+'</b><small class="num">'+esc(x.s.id)+'</small></span></button></td>'+
-      '<td>'+esc(clsName(x.s.cls))+'</td><td class="num">'+fmt(x.due)+'</td><td class="num">'+fmt(x.paid)+'</td><td class="num"><b>'+fmt(x.rest)+'</b></td><td><span class="pill '+cl+'">'+lab+'</span></td><td>'+wa+'</td></tr>';
+    const wa=(x.rest>0&&num)?'<a class="fl-wa" href="https://wa.me/'+num+'?text='+encodeURIComponent(text)+'" target="_blank" rel="noopener" aria-label="إرسال تذكير واتساب">واتساب</a>':'';
+    return '<tr class="fl-r fl-'+cl+'">'+
+      '<td class="fl-c-name" data-l="الطالب"><button class="fl-name" data-act="feeSel" data-sid="'+esc(x.s.id)+'">'+avatar(x.s)+'<span class="fl-txt"><b>'+esc(x.s.name)+'</b><small>'+esc(x.s.id)+'</small></span></button></td>'+
+      '<td class="fl-c-cls" data-l="الصف">'+esc(clsName(x.s.cls))+'</td>'+
+      '<td class="fl-c-num" data-l="المطلوب"><span class="num">'+fmt(x.due)+'</span></td>'+
+      '<td class="fl-c-num" data-l="المدفوع"><span class="num">'+fmt(x.paid)+'</span></td>'+
+      '<td class="fl-c-num fl-rest" data-l="المتبقي"><b class="num">'+fmt(x.rest)+'</b></td>'+
+      '<td class="fl-c-st" data-l="الحالة"><span class="pill '+cl+'">'+lab+'</span></td>'+
+      '<td class="fl-c-act">'+wa+'</td></tr>';
   }).join('');
   return '<div class="scroll"><table class="fl-table"><thead><tr><th>الطالب</th><th>الصف</th><th>المطلوب</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>';
 }
@@ -2365,7 +2416,7 @@ function feesListHtml(){
   const clsOpts='<option value="all">جميع الصفوف</option>'+CLASSES.map(c=>'<option value="'+c.id+'"'+(feeLstCls===c.id?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('');
   const stOpts=[['all','جميع الحالات'],['bad','متأخر'],['warn','مدفوع جزئيًا'],['ok','مسدد']].map(([v,l])=>'<option value="'+v+'"'+(feeLstStatus===v?' selected':'')+'>'+l+'</option>').join('');
   const sortOpts=[['rest','الأعلى متبقيًا'],['paid','الأعلى مدفوعًا'],['name','الاسم']].map(([v,l])=>'<option value="'+v+'"'+(feeLstSort===v?' selected':'')+'>'+l+'</option>').join('');
-  return '<section class="card fl"><div class="fl-top"><div><h2>قائمة المتأخرين</h2><span class="note">'+late+' طالب بمتأخرات '+fmt(totRest)+' XOF</span></div>'+
+  return '<section class="card fl"><div class="fl-top"><div><h2 class="fl-h">قائمة المتأخرين</h2><span class="note">'+late+' طالب بمتأخرات '+fmt(totRest)+' XOF</span></div>'+
   '<div class="stripe"><button class="small" data-act="printClsNames">طباعة أسماء الصف</button><button class="small" data-act="printFees">طباعة</button><button class="small" data-act="exportFeesList">تصدير (Excel)</button></div></div>'+
   '<div class="fl-kpis"><div class="kpi"><span class="muted">إجمالي المستحق</span><b class="num">'+fmt(totDue)+' XOF</b></div><div class="kpi"><span class="muted">إجمالي المدفوع</span><b class="num" style="color:var(--ok)">'+fmt(totPaid)+' XOF</b></div><div class="kpi"><span class="muted">إجمالي المتأخرات</span><b class="num" style="color:var(--warn)">'+fmt(totRest)+' XOF</b></div></div>'+
   '<div class="fl-bar"><select data-change="feeLstStatus" aria-label="الحالة">'+stOpts+'</select><select data-change="feeLstCls" aria-label="الصف">'+clsOpts+'</select>'+

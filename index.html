@@ -80,6 +80,8 @@
  .fl-table tbody tr .fl-c-act{grid-column:span 2;flex-direction:row;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
  .fl-c-act .fl-wa{margin-inline-start:0}
 }
+.fl-pay-ok{background:#B42318!important;box-shadow:0 2px 6px rgba(180,35,24,.3)!important}
+.fl-acc{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;margin-inline-start:6px;border:1px solid #DDD6C3;border-radius:999px;background:#fff;color:#0F4D3A;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}
 </style></head><body>
 <title>الأصل معهد الشيخ دمبا واقي للدرسات الإسلامية 2-26</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2411,7 +2413,7 @@ function feesTableHtml(rows){
     const digits=String(x.s.phone||'').replace(/\D/g,'');
     const num=digits.length===8?'223'+digits:digits;
     const text='السلام عليكم، نذكّركم بأن المتبقي من رسوم الطالب '+x.s.name+' هو '+fmt(x.rest)+' XOF. شكرًا لكم.';
-    const pay=x.rest>0?'<button class="fl-pay" data-act="feePay" data-sid="'+esc(x.s.id)+'">تسديد</button>':'<span class="fl-done">مسدد ✓</span>';
+    const pay=x.rest>0?(directConfirm===x.s.id?'<button class="fl-pay fl-pay-ok" data-act="feeDirect" data-sid="'+esc(x.s.id)+'">تأكيد التسديد ('+fmt(x.rest)+')</button>':'<button class="fl-pay" data-act="feeDirect" data-sid="'+esc(x.s.id)+'">تسديد مباشر</button>')+'<button class="fl-acc" data-act="feePay" data-sid="'+esc(x.s.id)+'">الحساب</button>':'<span class="fl-done">مسدد ✓</span>';
     const wa=(x.rest>0&&num)?'<a class="fl-wa" href="https://wa.me/'+num+'?text='+encodeURIComponent(text)+'" target="_blank" rel="noopener" aria-label="إرسال تذكير واتساب">واتساب</a>':'';
     return '<tr class="fl-r fl-'+cl+'">'+
       '<td class="fl-c-name" data-l="الطالب"><button class="fl-name" data-act="feeSel" data-sid="'+esc(x.s.id)+'">'+avatar(x.s)+'<span class="fl-txt"><b>'+esc(x.s.name)+'</b><small>'+esc(x.s.id)+'</small></span></button></td>'+
@@ -2459,8 +2461,21 @@ function feesBarHtml(){
   const sortOpts=[['rest','الأعلى متبقيًا'],['paid','الأعلى مدفوعًا'],['name','الاسم']].map(([v,l])=>'<option value="'+v+'"'+(feeLstSort===v?' selected':'')+'>'+l+'</option>').join('');
   return '<section class="card fl-filters" aria-label="تصفية الطلاب"><div class="fl-bar"><select data-change="feeLstStatus" aria-label="الحالة">'+stOpts+'</select><select data-change="feeLstCls" aria-label="الصف">'+clsOpts+'</select>'+
   '<input type="search" id="feeLstQ" value="'+esc(feeLstQ)+'" placeholder="بحث بالاسم أو الرقم" oninput="window.__fq&&window.__fq(this.value)" aria-label="بحث">'+
-  '<select data-change="feeLstSort" aria-label="الترتيب">'+sortOpts+'</select></div></section>';
+  '<select data-change="feeLstSort" aria-label="الترتيب">'+sortOpts+'</select>'+'<select data-change="feeDirMethod" aria-label="طريقة التسديد المباشر">'+PAY_METHODS.map(m=>'<option'+((feeDirMethod||PAY_METHODS[0])===m?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select></div></section>';
 }
+// تسديد مباشر: يسجّل دفعة كاملة للمتبقي بضغطة مزدوجة (تأكيد) دون فتح النموذج
+let directConfirm=null, feeDirMethod=null;
+async function payDirect(sid){
+  const rest=restOf(sid);
+  if(rest<=0){directConfirm=null;setMsg('لا يوجد متبقٍ على هذا الطالب.','err');return render();}
+  const method=feeDirMethod||PAY_METHODS[0];
+  let no=nextId(D.payments.map(p=>p.no),'REC-2026-',6);
+  for(let i=0;i<5;i++){const snap=await DB.collection('payments').doc(no).get();if(!snap.exists)break;no=nextId([no],'REC-2026-',6);}
+  const p={no,sid,date:TODAY,amt:rest,method,box:curBox,byId:myId,createdAt:Date.now()};
+  const ok=await guardedWrite('pay:'+no,()=>DB.collection('payments').doc(no).set(p));
+  if(ok){directConfirm=null;selSid=sid;lastRecNo=no;journal('تسديد مباشر '+fmt(rest)+' XOF من '+nameOf(sid)+' · '+no);setMsg('تم التسديد المباشر وإصدار الإيصال '+no+'.','ok');render();}
+}
+function refreshFeeList(){const b=$('#feeLstBox');if(b)b.innerHTML=feesTableHtml(feeRows());}
 function exportFeesList(){
   const rows=feeRows();
   if(!rows.length){setMsg('لا توجد أسماء لتصديرها.','err');return render();}
@@ -7211,6 +7226,7 @@ document.addEventListener('click',function(e){
     case 'printClsNames': printClsNames(feeLstCls); break;
     case 'stuPrintNames': stuMenuOpen=false; printClsNames(stuCls); break;
     case 'printFees': window.print(); break;
+    case 'feeDirect': {const sid=a.dataset.sid; if(directConfirm!==sid){directConfirm=sid;refreshFeeList();setTimeout(()=>{if(directConfirm===sid){directConfirm=null;refreshFeeList();}},6000);}else{payDirect(sid);} break;}
     case 'feePay': selSid=a.dataset.sid; lastRecNo=null; printKind=null; msg=null; render(); setTimeout(()=>{const e=document.getElementById('payAmt');const st=student(selSid);if(e&&st){e.value=restOf(st.id);e.scrollIntoView({behavior:'smooth',block:'center'});e.focus();}},80); break;
     case 'feeSel': selSid=a.dataset.sid; lastRecNo=null; printKind=null; msg=null; render(); break;
     case 'exportRemCls': exportRemCls(); break;
@@ -7353,6 +7369,7 @@ document.addEventListener('change',function(e){
   if(k==='feeLstStatus'){feeLstStatus=el.value;render();}
   if(k==='feeLstCls'){feeLstCls=el.value;render();}
   if(k==='feeLstSort'){feeLstSort=el.value;render();}
+  if(k==='feeDirMethod'){feeDirMethod=el.value;}
   if(k==='impClass'){impDefCls=el.value;render();}
   if(k==='stuGender'){stuGender=el.value;render();}
   if(k==='stuSec'){stuSec=el.value;render();}

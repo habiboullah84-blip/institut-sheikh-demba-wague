@@ -82,6 +82,11 @@
 }
 .fl-pay-ok{background:#B42318!important;box-shadow:0 2px 6px rgba(180,35,24,.3)!important}
 .fl-acc{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;margin-inline-start:6px;border:1px solid #DDD6C3;border-radius:999px;background:#fff;color:#0F4D3A;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}
+.stg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px}
+.stg-col{border:1px solid #E6E0CF;border-radius:16px;padding:12px;background:#fff}
+.stg-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.stg-row{display:grid;gap:6px;padding:10px 0;border-top:1px solid #EFEBDD}
+.stg-row select{min-height:40px;border-radius:12px}
 </style></head><body>
 <title>الأصل معهد الشيخ دمبا واقي للدرسات الإسلامية 2-26</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2334,6 +2339,7 @@ function vStudents(){
 
 function vClasses(){
   return '<header class="head"><div><h1>'+t('الأقسام والمستويات','Classes et niveaux')+'</h1><span class="muted">الرسوم السنوية حسب القسم</span></div><button class="small" data-act="clsAutoSort">ترتيب تلقائي للأقسام</button></header>'+
+  stagesHtml()+
   '<div class="grid">'+CLASSES.map(c=>{const n=D.students.filter(s=>s.cls===c.id).length;return '<div class="class-card"><h2>'+esc(t(c.ar,c.fr))+'</h2><span class="muted">'+n+' طالبًا</span><span class="num">الرسوم السنوية: '+fmt(c.fee)+' XOF</span>'+(c.mergedInto?'<span class="pill warn">مدموج في '+esc(clsName(c.mergedInto))+'</span><button class="small" data-act="clsUndo" data-id="'+esc(c.id)+'">فك الدمج</button>':'')+'</div>';}).join('')+'</div>'+
   '<span class="note">الأقسام والرسوم الأساسية ثابتة. يمكن تعديل رسوم طالب بعينه من صفحة الرسوم.</span>';
 }
@@ -4488,7 +4494,32 @@ async function clsAutoSort(){
   const list=sorted.map((c,i)=>({...c,ord:i+1}));
   if(await saveClassesAll(list)){setMsg('تم ترتيب الأقسام حسب المراحل والصفوف والشعب.','ok');render();}
 }
-async function saveClassesAll(list){for(const c of list){const ok=await guardedWrite('class:'+c.id,()=>DB.collection('classes').doc(c.id).set({ar:c.ar,fr:c.fr,fee:c.fee,ord:c.ord,mergedInto:c.mergedInto||null}));if(!ok)return false;}return true;}
+// المراحل الدراسية: قائمة قابلة لنقل الأقسام إليها
+const STAGE_LIST=[['prim','المرحلة الابتدائية'],['mid','المرحلة الإعدادية'],['sec','المرحلة الثانوية']];
+function normAr(x){return String(x||'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[ً-ْ]/g,'');}
+function clsAutoStageKey(c){const n=normAr(c.ar);if(/ابتدائ/.test(n))return 'prim';if(/اعداد|متوسط/.test(n))return 'mid';if(/ثانو/.test(n))return 'sec';return null;}
+async function clsSetStage(id,stage){
+  if(!canAddPeople())return denyPeople();
+  if(!(await saveClassesAll(CLASSES.map(c=>c.id===id?{...c,stage:stage||null}:c))))return;
+  setMsg('تم نقل القسم إلى المرحلة المختارة.','ok');render();
+}
+async function clsAutoStage(){
+  if(!canAddPeople())return denyPeople();
+  let n=0;
+  const list=CLASSES.map(c=>{if(!c.stage){const k=clsAutoStageKey(c);if(k){n++;return {...c,stage:k};}}return c;});
+  if(!n){setMsg('لا توجد أقسام تحتاج تصنيفاً تلقائياً.','ok');return render();}
+  if(await saveClassesAll(list)){setMsg('تم تصنيف '+n+' قسمًا تلقائيًا.','ok');render();}
+}
+function stagesHtml(){
+  const opts=(sel)=>'<option value="">غير مصنفة</option>'+STAGE_LIST.map(([k,l])=>'<option value="'+k+'"'+(sel===k?' selected':'')+'>'+l+'</option>').join('');
+  const col=(title,list)=>'<div class="stg-col"><div class="stg-h"><b>'+title+'</b><span class="pill">'+list.length+' قسم</span></div>'+
+    (list.length?list.map(c=>'<div class="stg-row"><span>'+esc(t(c.ar,c.fr))+'</span><select data-change="clsStage" data-id="'+esc(c.id)+'" aria-label="المرحلة">'+opts(c.stage||'')+'</select></div>').join(''):'<span class="muted">لا توجد أقسام</span>')+'</div>';
+  const known=STAGE_LIST.map(x=>x[0]);
+  const none=CLASSES.filter(c=>!c.stage||!known.includes(c.stage));
+  return '<section class="card stg"><div class="head"><div><h2>المراحل الدراسية</h2><span class="note">انقل كل قسم إلى مرحلته من القائمة المنسدلة في كل سطر.</span></div><button class="small" data-act="clsAutoStage">تصنيف تلقائي</button></div>'+
+    '<div class="stg-grid">'+STAGE_LIST.map(([k,l])=>col(l,CLASSES.filter(c=>c.stage===k))).join('')+col('غير مصنفة',none)+'</div></section>';
+}
+async function saveClassesAll(list){for(const c of list){const ok=await guardedWrite('class:'+c.id,()=>DB.collection('classes').doc(c.id).set({ar:c.ar,fr:c.fr,fee:c.fee,ord:c.ord,mergedInto:c.mergedInto||null,stage:c.stage||null}));if(!ok)return false;}return true;}
 async function saveClass(){
   if(!clsDraft)return;
   const ar=($('#clAr').value||'').trim(), fr=($('#clFr').value||'').trim(), fee=Math.round(Number($('#clFee').value)||0);
@@ -7365,6 +7396,7 @@ document.addEventListener('click',function(e){
     case 'clsMergeCancel': mergeDraft=null; render(); break;
     case 'clsUndo': clsUndoMerge(a.dataset.id); break;
     case 'clsAutoSort': clsAutoSort(); break;
+    case 'clsAutoStage': clsAutoStage(); break;
     case 'clsMergeYes': clsMergeDo(); break;
     case 'clsCancel': clsDraft=null; render(); break;
     case 'clsDel': deleteClass(a.dataset.id); break;
@@ -7411,6 +7443,7 @@ document.addEventListener('change',function(e){
   if(k==='feeLstCls'){feeLstCls=el.value;render();}
   if(k==='feeLstSort'){feeLstSort=el.value;render();}
   if(k==='feeDirMethod'){feeDirMethod=el.value;}
+  if(k==='clsStage'){clsSetStage(el.dataset.id,el.value);}
   if(k==='impClass'){impDefCls=el.value;render();}
   if(k==='stuGender'){stuGender=el.value;render();}
   if(k==='stuSec'){stuSec=el.value;render();}

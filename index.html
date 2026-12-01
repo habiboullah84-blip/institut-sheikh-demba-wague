@@ -2327,6 +2327,7 @@ function vStudents(){
   genderSummaryHtml()+sectionSummaryHtml()+trashHtml()+'<section class="card" id="stuList" style="order:1"><div class="row">'+
     '<label class="f">بحث بالاسم أو الرقم<input type="search" id="stuQ" value="'+esc(stuQ)+'" placeholder="مثال: ETU-2026-0001" oninput="window.__q&&window.__q(this.value)"></label>'+
     '<label class="f">القسم<select data-change="stuCls"><option value="all">كل الأقسام</option>'+CLASSES.map(c=>'<option value="'+c.id+'"'+(stuCls===c.id?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('')+'</select></label>'+
+  '<button class="small" data-act="stuPrintNames" style="align-self:flex-end;min-height:44px">🖨 طباعة أسماء الصف</button>'+
   extraFiltersHtml()+'</div>'+selBarHtml()+'<div class="scroll" id="stuBody">'+studentTable()+'</div></section>'+
   (canAddPeople()?(impResult?importResultHtml():importCardHtml())+(impDraft?importPreviewHtml():'')+(stuDraft?stuEditHtml():'')+'':'');
 }

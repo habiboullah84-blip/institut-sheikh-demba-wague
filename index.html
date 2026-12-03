@@ -87,6 +87,32 @@
 .stg-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 .stg-row{display:grid;gap:6px;padding:10px 0;border-top:1px solid #EFEBDD}
 .stg-row select{min-height:40px;border-radius:12px}
+.pa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.pa-card{border:1px solid #E6E0CF;border-radius:18px;padding:16px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.pa-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;font-size:16px}
+.pa-m{margin-top:12px}
+.pa-l{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:#6B6456}
+.pa-l b{font-size:15px}
+.pa-bar{height:8px;border-radius:99px;background:#EFEBDD;overflow:hidden;margin-top:6px}
+.pa-bar i{display:block;height:100%;border-radius:99px}
+.pa-ok .pa-bar i{background:#12B76A}.pa-warn .pa-bar i{background:#F79009}.pa-bad .pa-bar i{background:#D92D20}
+.pa-ok .pa-l b{color:#067647}.pa-warn .pa-l b{color:#B54708}.pa-bad .pa-l b{color:#B42318}
+.pd-panel{margin-top:18px;border-top:1px solid #E6E0CF;padding-top:14px}
+.pd-panel h3{margin:0;font-size:18px;font-weight:800}
+.pd-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.pd-bar select{min-height:42px;border-radius:12px}
+.pd-tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+.pd-tbl th{background:#F5F2E9;padding:10px;text-align:start;font-size:13px;color:#6B6456;white-space:nowrap}
+.pd-tbl td{padding:10px;border-bottom:1px solid #EFEBDD;text-align:start}
+@media (max-width:720px){
+ .pd-bar{grid-template-columns:1fr}
+ .pd-tbl thead{display:none}
+ .pd-tbl,.pd-tbl tbody{display:block;width:100%}
+ .pd-tbl tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:12px;border:1px solid #E6E0CF;border-radius:14px;margin-bottom:8px;background:#fff}
+ .pd-tbl td{border:0;padding:0;min-width:0}
+ .pd-tbl td:nth-child(2){grid-column:1/-1;font-weight:700;font-size:15px}
+ .pd-tbl td:nth-child(1){display:none}
+}
 </style></head><body>
 <title>الأصل معهد الشيخ دمبا واقي للدرسات الإسلامية 2-26</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1676,6 +1702,7 @@ html{scroll-behavior:smooth}
 })();
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <script>
 (function(){
@@ -2903,12 +2930,84 @@ function resExtraHtml(c,list){
    (pick?'<div class="row"><label class="f">الطالب<select data-change="resDoc"'+dis()+'>'+list.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===pick.id?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label></div>'+
    '<div class="stripe"><button class="primary" data-act="docCert" data-kind="pdf"'+dis()+'>شهادة تسجيل (PDF)</button><button data-act="docCert" data-kind="png"'+dis()+'>شهادة تسجيل (صورة)</button><button data-act="docResult" data-kind="pdf"'+dis()+'>كشف النتائج الفردي (PDF)</button><button data-act="docResult" data-kind="png"'+dis()+'>كشف النتائج الفردي (صورة)</button></div>':'<span class="muted">لا يوجد طلاب في هذا القسم.</span>')+'</section>';
 }
-// per-class performance cards for the dashboard
+// تحليلات الأداء: بطاقات واضحة لكل قسم + قائمة المسددين مع تنزيل PDF
+let paidCls=null, paidMode='all_paid';
+function paidRows(){
+  const cid=paidCls||(CLASSES[0]&&CLASSES[0].id);
+  return D.students.filter(s=>s.cls===cid).map(s=>{
+    const due=dueOf(s.id),paid=paidOf(s.id),rest=restOf(s.id);
+    const last=D.payments.filter(p=>p.sid===s.id).map(p=>p.date).sort().pop()||'';
+    return {s,due,paid,rest,last};
+  }).filter(x=>x.paid>0&&(paidMode==='all_paid'||(paidMode==='full'?x.rest<=0:x.rest>0)))
+    .sort((a,b)=>(b.paid-a.paid)||String(a.s.name||'').localeCompare(String(b.s.name||''),'ar'));
+}
+function paidModeLabel(){return {all_paid:'كل من دفع',full:'مسدد بالكامل',partial:'مسدد جزئيًا'}[paidMode]||'';}
+function paidTableMarkup(rows,cls){
+  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>القسم</th><th>المدفوع</th><th>المتبقي</th><th>آخر دفعة</th></tr></thead><tbody>'+
+    rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.id)+'</td><td>'+esc(clsName(x.s.cls))+'</td><td class="num">'+fmt(x.paid)+'</td><td class="num">'+fmt(x.rest)+'</td><td>'+esc(x.last||'—')+'</td></tr>').join('')+
+    '</tbody></table>';
+}
+function paidPanelHtml(){
+  const cid=paidCls||(CLASSES[0]&&CLASSES[0].id);
+  if(!cid)return '';
+  const rows=paidRows();
+  const clsOpts=CLASSES.map(c=>'<option value="'+c.id+'"'+(c.id===cid?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('');
+  const modeOpts=[['all_paid','كل من دفع'],['full','مسدد بالكامل'],['partial','مسدد جزئيًا']].map(([v,l])=>'<option value="'+v+'"'+(paidMode===v?' selected':'')+'>'+l+'</option>').join('');
+  return '<div id="paidPanel" class="pd-panel"><div class="head"><div><h3>الطلاب المسددون</h3><span class="note">'+rows.length+' طالب · إجمالي المدفوع '+fmt(sumOf(rows,x=>x.paid))+' XOF</span></div>'+
+    '<div class="stripe"><button class="small" data-act="paidPrint">طباعة</button><button class="primary small" data-act="paidPdf">تنزيل PDF</button></div></div>'+
+    '<div class="pd-bar"><select data-change="paidCls" aria-label="الصف">'+clsOpts+'</select><select data-change="paidMode" aria-label="نوع التسديد">'+modeOpts+'</select></div>'+
+    (rows.length?'<div class="scroll">'+paidTableMarkup(rows,'pd-tbl')+'</div>':'<span class="muted">لا يوجد طلاب مسددون في هذا القسم بعد.</span>')+'</div>';
+}
+function paidPrintHead(rows){
+  return '<b>'+esc(PS.arName)+'</b><h2>الطلاب المسددون — '+esc(clsName(paidCls||CLASSES[0].id))+'</h2><span>'+esc(paidModeLabel())+' · عدد الطلاب: '+rows.length+' · إجمالي المدفوع: '+fmt(sumOf(rows,x=>x.paid))+' XOF · '+esc(TODAY)+'</span>';
+}
+function printPaid(){
+  const rows=paidRows();
+  if(!rows.length){setMsg('لا يوجد طلاب لطباعتهم.','err');return render();}
+  let box=document.getElementById('prnArea');
+  if(!box){box=document.createElement('div');box.id='prnArea';document.body.appendChild(box);}
+  box.innerHTML='<div class="prn-head">'+paidPrintHead(rows)+'</div>'+paidTableMarkup(rows,'');
+  document.body.classList.add('prn-on');
+  const done=()=>{document.body.classList.remove('prn-on');window.removeEventListener('afterprint',done);};
+  window.addEventListener('afterprint',done);
+  window.print();
+}
+async function downloadPaidPdf(){
+  const rows=paidRows();
+  if(!rows.length){setMsg('لا يوجد طلاب لتنزيلهم.','err');return render();}
+  const JS=(window.jspdf&&window.jspdf.jsPDF)||window.jsPDF;
+  if(!JS||typeof html2canvas!=='function')return printPaid();
+  const box=document.createElement('div');
+  box.style.cssText='position:absolute;top:0;left:0;width:794px;background:#fff;color:#111;font-family:Arial,Tahoma,sans-serif;direction:rtl;padding:32px;box-sizing:border-box;z-index:-1';
+  box.innerHTML='<style>.pdx table{width:100%;border-collapse:collapse;font-size:13px}.pdx th,.pdx td{border:1px solid #999;padding:6px 8px;text-align:start}.pdx th{background:#eee}</style>'+
+    '<div style="text-align:center;margin-bottom:16px">'+paidPrintHead(rows)+'</div><div class="pdx">'+paidTableMarkup(rows,'pdx-tbl')+'</div>';
+  document.body.appendChild(box);
+  try{
+    const canvas=await html2canvas(box,{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:794});
+    const pdf=new JS({unit:'mm',format:'a4',orientation:'portrait'});
+    const pxPerMm=canvas.width/210, pageHpx=Math.floor(297*pxPerMm);
+    let y=0,first=true;
+    while(y<canvas.height){
+      const h=Math.min(pageHpx,canvas.height-y);
+      const part=document.createElement('canvas');part.width=canvas.width;part.height=h;
+      part.getContext('2d').drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
+      if(!first)pdf.addPage();first=false;
+      pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',0,0,210,h/pxPerMm);
+      y+=h;
+    }
+    pdf.save('الطلاب-المسددون-'+clsName(paidCls||CLASSES[0].id)+'-'+TODAY+'.pdf');
+    setMsg('تم إنشاء ملف PDF وتنزيله.','ok');render();
+  }catch(e){
+    box.remove();
+    setMsg('تعذّر إنشاء ملف PDF، سيتم فتح نافذة الطباعة. اختر «حفظ كـ PDF».','err');render();printPaid();return;
+  }finally{box.remove();}
+}
 function dashAnalyticsHtml(){
   const dates=Object.keys(D.att).sort();
   const last=dates.length?dates[dates.length-1]:null;
   const rec=last?(D.att[last]||{}):{};
-  const meter=(label,v)=>'<div style="margin-top:10px"><div class="stripe" style="justify-content:space-between"><span class="muted">'+label+'</span><b class="num">'+(v==null?'—':v+'%')+'</b></div>'+(v==null?'':'<div class="bar" role="img" aria-label="'+label+' '+v+'%"><i style="width:'+v+'%"></i></div>')+'</div>';
+  const tone=v=>v==null?'':v>=75?'pa-ok':v>=50?'pa-warn':'pa-bad';
+  const meter=(label,v)=>'<div class="pa-m '+tone(v)+'"><div class="pa-l"><span>'+label+'</span><b class="num">'+(v==null?'—':v+'%')+'</b></div>'+(v==null?'':'<div class="pa-bar" role="img" aria-label="'+label+' '+v+'%"><i style="width:'+v+'%"></i></div>')+'</div>';
   const cards=CLASSES.map(c=>{
     const list=D.students.filter(s=>s.cls===c.id);
     if(!list.length)return '';
@@ -2918,9 +3017,12 @@ function dashAnalyticsHtml(){
     const att=marks.length?Math.round(marks.filter(v=>v==='p'||v==='l').length/marks.length*100):null;
     const avgs=list.map(s=>avgOf(s.id)).filter(x=>x!=null);
     const pr=avgs.length?Math.round(avgs.filter(x=>x>=10).length/avgs.length*100):null;
-    return '<div class="kpi" style="text-align:start"><b>'+esc(t(c.ar,c.fr))+'</b>'+meter('التحصيل المالي',col)+meter('حضور آخر يوم',att)+meter('نسبة النجاح',pr)+'</div>';
+    return '<article class="pa-card"><div class="pa-top"><b>'+esc(t(c.ar,c.fr))+'</b><span class="pill">'+list.length+' طالبًا</span></div>'+
+      meter('التحصيل المالي',col)+meter('حضور آخر يوم',att)+meter('نسبة النجاح',pr)+
+      '<div class="stripe" style="margin-top:12px"><button class="small" data-act="paidView" data-id="'+esc(c.id)+'">عرض المسددين وتنزيلهم</button></div></article>';
   }).join('');
-  return cards?'<section class="card"><div class="head"><h2>تحليلات الأداء حسب القسم</h2><span class="note">آخر يوم حضور مسجّل: '+(last||'—')+'</span></div><div class="grid">'+cards+'</div></section>':'';
+  if(!cards)return '';
+  return '<section class="card"><div class="head"><div><h2>تحليلات الأداء حسب القسم</h2><span class="note">آخر يوم حضور مسجّل: '+(last||'—')+'</span></div></div><div class="pa-grid">'+cards+'</div>'+paidPanelHtml()+'</section>';
 }
 let resFilter='all';
 // حالة الطالب في النتائج: غير مكتمل، ناجح، مؤجل
@@ -7397,6 +7499,9 @@ document.addEventListener('click',function(e){
     case 'clsUndo': clsUndoMerge(a.dataset.id); break;
     case 'clsAutoSort': clsAutoSort(); break;
     case 'clsAutoStage': clsAutoStage(); break;
+    case 'paidView': paidCls=a.dataset.id; render(); setTimeout(()=>{const e=document.getElementById('paidPanel');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},60); break;
+    case 'paidPdf': downloadPaidPdf(); break;
+    case 'paidPrint': printPaid(); break;
     case 'clsMergeYes': clsMergeDo(); break;
     case 'clsCancel': clsDraft=null; render(); break;
     case 'clsDel': deleteClass(a.dataset.id); break;
@@ -7444,6 +7549,8 @@ document.addEventListener('change',function(e){
   if(k==='feeLstSort'){feeLstSort=el.value;render();}
   if(k==='feeDirMethod'){feeDirMethod=el.value;}
   if(k==='clsStage'){clsSetStage(el.dataset.id,el.value);}
+  if(k==='paidCls'){paidCls=el.value;render();}
+  if(k==='paidMode'){paidMode=el.value;render();}
   if(k==='impClass'){impDefCls=el.value;render();}
   if(k==='stuGender'){stuGender=el.value;render();}
   if(k==='stuSec'){stuSec=el.value;render();}

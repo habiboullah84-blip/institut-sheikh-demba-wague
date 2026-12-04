@@ -3004,8 +3004,18 @@ async function downloadPaidPdf(){
       pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',0,0,210,h/pxPerMm);
       y+=h;
     }
-    pdf.save((paidTab==='paid'?'المسددون':'غير-المسددين')+'-'+clsName(paidCls||CLASSES[0].id)+'-'+TODAY+'.pdf');
-    setMsg('تم إنشاء ملف PDF وتنزيله.','ok');render();
+    const fname=(paidTab==='paid'?'المسددون':'غير-المسددين')+'-'+clsName(paidCls||CLASSES[0].id)+'-'+TODAY+'.pdf';
+    const blob=pdf.output('blob');
+    let dl=null;
+    try{dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;}catch(e){dl=null;}
+    if(!dl){setMsg('التنزيل المباشر غير متاح هنا، سيتم فتح نافذة الطباعة. اختر «حفظ كـ PDF».','err');render();printPaid();return;}
+    try{
+      await dl.save({filename:fname,data:blob});
+      setMsg('تم حفظ ملف PDF.','ok');render();
+    }catch(e){
+      const code=(e&&e.code)||'unavailable';
+      setMsg(code==='declined'?'تم إلغاء التنزيل.':'تعذّر التنزيل ('+code+').','err');render();
+    }
   }catch(e){
     setMsg('تعذّر إنشاء ملف PDF، سيتم فتح نافذة الطباعة. اختر «حفظ كـ PDF».','err');render();printPaid();return;
   }finally{box.remove();}

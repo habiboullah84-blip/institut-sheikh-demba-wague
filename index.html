@@ -99,6 +99,7 @@
 .pa-ok .pa-l b{color:#067647}.pa-warn .pa-l b{color:#B54708}.pa-bad .pa-l b{color:#B42318}
 .pd-panel{margin-top:18px;border-top:1px solid #E6E0CF;padding-top:14px}
 .pd-panel h3{margin:0;font-size:18px;font-weight:800}
+.pd-tabs{display:flex;gap:8px;margin-top:12px}
 .pd-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .pd-bar select{min-height:42px;border-radius:12px}
 .pd-tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
@@ -2931,20 +2932,24 @@ function resExtraHtml(c,list){
    '<div class="stripe"><button class="primary" data-act="docCert" data-kind="pdf"'+dis()+'>شهادة تسجيل (PDF)</button><button data-act="docCert" data-kind="png"'+dis()+'>شهادة تسجيل (صورة)</button><button data-act="docResult" data-kind="pdf"'+dis()+'>كشف النتائج الفردي (PDF)</button><button data-act="docResult" data-kind="png"'+dis()+'>كشف النتائج الفردي (صورة)</button></div>':'<span class="muted">لا يوجد طلاب في هذا القسم.</span>')+'</section>';
 }
 // تحليلات الأداء: بطاقات واضحة لكل قسم + قائمة المسددين مع تنزيل PDF
-let paidCls=null, paidMode='all_paid';
+let paidCls=null, paidTab='paid', paidMode='all_paid';
+const PAID_MODES={paid:[['all_paid','كل من دفع'],['full','مسدد بالكامل'],['partial','مسدد جزئيًا']],unpaid:[['owing','كل من عليه متبقٍ'],['zero','لم يدفع شيئًا']]};
 function paidRows(){
   const cid=paidCls||(CLASSES[0]&&CLASSES[0].id);
   return D.students.filter(s=>s.cls===cid).map(s=>{
     const due=dueOf(s.id),paid=paidOf(s.id),rest=restOf(s.id);
     const last=D.payments.filter(p=>p.sid===s.id).map(p=>p.date).sort().pop()||'';
     return {s,due,paid,rest,last};
-  }).filter(x=>x.paid>0&&(paidMode==='all_paid'||(paidMode==='full'?x.rest<=0:x.rest>0)))
-    .sort((a,b)=>(b.paid-a.paid)||String(a.s.name||'').localeCompare(String(b.s.name||''),'ar'));
+  }).filter(x=>{
+    if(paidTab==='paid')return x.paid>0&&(paidMode==='all_paid'||(paidMode==='full'?x.rest<=0:x.rest>0));
+    return x.rest>0&&(paidMode==='zero'?x.paid===0:true);
+  }).sort((a,b)=>paidTab==='paid'?((b.paid-a.paid)||String(a.s.name||'').localeCompare(String(b.s.name||''),'ar')):((b.rest-a.rest)||String(a.s.name||'').localeCompare(String(b.s.name||''),'ar')));
 }
-function paidModeLabel(){return {all_paid:'كل من دفع',full:'مسدد بالكامل',partial:'مسدد جزئيًا'}[paidMode]||'';}
+function paidTitle(){return paidTab==='paid'?'الطلاب المسددون':'الطلاب غير المسددين';}
+function paidModeLabel(){const all=[...PAID_MODES.paid,...PAID_MODES.unpaid];return (all.find(m=>m[0]===paidMode)||[])[1]||'';}
 function paidTableMarkup(rows,cls){
-  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>القسم</th><th>المدفوع</th><th>المتبقي</th><th>آخر دفعة</th></tr></thead><tbody>'+
-    rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.id)+'</td><td>'+esc(clsName(x.s.cls))+'</td><td class="num">'+fmt(x.paid)+'</td><td class="num">'+fmt(x.rest)+'</td><td>'+esc(x.last||'—')+'</td></tr>').join('')+
+  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>القسم</th><th>المستحق</th><th>المدفوع</th><th>المتبقي</th><th>آخر دفعة</th></tr></thead><tbody>'+
+    rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.id)+'</td><td>'+esc(clsName(x.s.cls))+'</td><td class="num">'+fmt(x.due)+'</td><td class="num">'+fmt(x.paid)+'</td><td class="num">'+fmt(x.rest)+'</td><td>'+esc(x.last||'—')+'</td></tr>').join('')+
     '</tbody></table>';
 }
 function paidPanelHtml(){
@@ -2952,14 +2957,18 @@ function paidPanelHtml(){
   if(!cid)return '';
   const rows=paidRows();
   const clsOpts=CLASSES.map(c=>'<option value="'+c.id+'"'+(c.id===cid?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('');
-  const modeOpts=[['all_paid','كل من دفع'],['full','مسدد بالكامل'],['partial','مسدد جزئيًا']].map(([v,l])=>'<option value="'+v+'"'+(paidMode===v?' selected':'')+'>'+l+'</option>').join('');
-  return '<div id="paidPanel" class="pd-panel"><div class="head"><div><h3>الطلاب المسددون</h3><span class="note">'+rows.length+' طالب · إجمالي المدفوع '+fmt(sumOf(rows,x=>x.paid))+' XOF</span></div>'+
+  const modeOpts=PAID_MODES[paidTab].map(([v,l])=>'<option value="'+v+'"'+(paidMode===v?' selected':'')+'>'+l+'</option>').join('');
+  const sumLbl=paidTab==='paid'?'إجمالي المدفوع '+fmt(sumOf(rows,x=>x.paid)):'إجمالي المتبقي '+fmt(sumOf(rows,x=>x.rest));
+  const empty=paidTab==='paid'?'لا يوجد طلاب مسددون في هذا القسم بعد.':'لا يوجد طلاب غير مسددين في هذا القسم.';
+  return '<div id="paidPanel" class="pd-panel"><div class="head"><div><h3>'+paidTitle()+'</h3><span class="note">'+rows.length+' طالب · '+sumLbl+' XOF</span></div>'+
     '<div class="stripe"><button class="small" data-act="paidPrint">طباعة</button><button class="primary small" data-act="paidPdf">تنزيل PDF</button></div></div>'+
-    '<div class="pd-bar"><select data-change="paidCls" aria-label="الصف">'+clsOpts+'</select><select data-change="paidMode" aria-label="نوع التسديد">'+modeOpts+'</select></div>'+
-    (rows.length?'<div class="scroll">'+paidTableMarkup(rows,'pd-tbl')+'</div>':'<span class="muted">لا يوجد طلاب مسددون في هذا القسم بعد.</span>')+'</div>';
+    '<div class="pd-tabs"><button class="small'+(paidTab==='paid'?' primary':'')+'" data-act="paidTab" data-v="paid">المسددون</button><button class="small'+(paidTab==='unpaid'?' primary':'')+'" data-act="paidTab" data-v="unpaid">غير المسددين</button></div>'+
+    '<div class="pd-bar"><select data-change="paidCls" aria-label="الصف">'+clsOpts+'</select><select data-change="paidMode" aria-label="نوع الفلترة">'+modeOpts+'</select></div>'+
+    (rows.length?'<div class="scroll">'+paidTableMarkup(rows,'pd-tbl')+'</div>':'<span class="muted">'+empty+'</span>')+'</div>';
 }
 function paidPrintHead(rows){
-  return '<b>'+esc(PS.arName)+'</b><h2>الطلاب المسددون — '+esc(clsName(paidCls||CLASSES[0].id))+'</h2><span>'+esc(paidModeLabel())+' · عدد الطلاب: '+rows.length+' · إجمالي المدفوع: '+fmt(sumOf(rows,x=>x.paid))+' XOF · '+esc(TODAY)+'</span>';
+  const sum=paidTab==='paid'?sumOf(rows,x=>x.paid):sumOf(rows,x=>x.rest);
+  return '<b>'+esc(PS.arName)+'</b><h2>'+paidTitle()+' — '+esc(clsName(paidCls||CLASSES[0].id))+'</h2><span>'+esc(paidModeLabel())+' · عدد الطلاب: '+rows.length+' · '+(paidTab==='paid'?'إجمالي المدفوع':'إجمالي المتبقي')+': '+fmt(sum)+' XOF · '+esc(TODAY)+'</span>';
 }
 function printPaid(){
   const rows=paidRows();
@@ -2995,10 +3004,9 @@ async function downloadPaidPdf(){
       pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',0,0,210,h/pxPerMm);
       y+=h;
     }
-    pdf.save('الطلاب-المسددون-'+clsName(paidCls||CLASSES[0].id)+'-'+TODAY+'.pdf');
+    pdf.save((paidTab==='paid'?'المسددون':'غير-المسددين')+'-'+clsName(paidCls||CLASSES[0].id)+'-'+TODAY+'.pdf');
     setMsg('تم إنشاء ملف PDF وتنزيله.','ok');render();
   }catch(e){
-    box.remove();
     setMsg('تعذّر إنشاء ملف PDF، سيتم فتح نافذة الطباعة. اختر «حفظ كـ PDF».','err');render();printPaid();return;
   }finally{box.remove();}
 }
@@ -3019,7 +3027,7 @@ function dashAnalyticsHtml(){
     const pr=avgs.length?Math.round(avgs.filter(x=>x>=10).length/avgs.length*100):null;
     return '<article class="pa-card"><div class="pa-top"><b>'+esc(t(c.ar,c.fr))+'</b><span class="pill">'+list.length+' طالبًا</span></div>'+
       meter('التحصيل المالي',col)+meter('حضور آخر يوم',att)+meter('نسبة النجاح',pr)+
-      '<div class="stripe" style="margin-top:12px"><button class="small" data-act="paidView" data-id="'+esc(c.id)+'">عرض المسددين وتنزيلهم</button></div></article>';
+      '<div class="stripe" style="margin-top:12px;flex-wrap:wrap"><button class="small" data-act="paidView" data-id="'+esc(c.id)+'" data-v="paid">عرض المسددين</button><button class="small" data-act="paidView" data-id="'+esc(c.id)+'" data-v="unpaid">عرض غير المسددين</button></div></article>';
   }).join('');
   if(!cards)return '';
   return '<section class="card"><div class="head"><div><h2>تحليلات الأداء حسب القسم</h2><span class="note">آخر يوم حضور مسجّل: '+(last||'—')+'</span></div></div><div class="pa-grid">'+cards+'</div>'+paidPanelHtml()+'</section>';
@@ -7499,7 +7507,8 @@ document.addEventListener('click',function(e){
     case 'clsUndo': clsUndoMerge(a.dataset.id); break;
     case 'clsAutoSort': clsAutoSort(); break;
     case 'clsAutoStage': clsAutoStage(); break;
-    case 'paidView': paidCls=a.dataset.id; render(); setTimeout(()=>{const e=document.getElementById('paidPanel');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},60); break;
+    case 'paidTab': paidTab=a.dataset.v; paidMode=PAID_MODES[paidTab][0][0]; render(); break;
+    case 'paidView': paidCls=a.dataset.id; paidTab=a.dataset.v||'paid'; paidMode=PAID_MODES[paidTab][0][0]; render(); setTimeout(()=>{const e=document.getElementById('paidPanel');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},60); break;
     case 'paidPdf': downloadPaidPdf(); break;
     case 'paidPrint': printPaid(); break;
     case 'clsMergeYes': clsMergeDo(); break;

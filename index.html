@@ -2607,7 +2607,11 @@ async function exportXlsx(base,head,rows,sheetName){
   const ws=XLSX.utils.aoa_to_sheet([head,...rows]);
   ws['!cols']=head.map((h,i)=>({wch:Math.max(10,...[h,...rows.map(r=>r[i])].map(v=>String(v==null?'':v).length))+2}));
   ws['!views']=[{rightToLeft:true}];
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,sheetName||'القائمة');
+  const sn=sheetName||'القائمة';
+  ws['!margins']={left:0.4,right:0.4,top:0.6,bottom:0.6,header:0.3,footer:0.3};
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,sn);
+  // تكرار صف العناوين في أعلى كل صفحة مطبوعة
+  wb.Workbook={Names:[{Name:'_xlnm.Print_Titles',Sheet:0,Ref:"'"+sn+"'!$1:$1"}]};
   const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
   await saveBlobFile(new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),base+'-'+TODAY+'.xlsx');
 }

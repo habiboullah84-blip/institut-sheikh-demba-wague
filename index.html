@@ -2502,7 +2502,7 @@ function multiClsHtml(){
   }).join('');
   const rows=multiRows(), dis=rows.length?'':' disabled';
   const sortOpts=[['name','حسب الاسم (أ-ي)'],['id','حسب الرقم'],['class','حسب القسم ثم الاسم']].map(([v,l])=>'<option value="'+v+'"'+(multiSort===v?' selected':'')+'>'+l+'</option>').join('');
-  return '<section class="card" id="multiCls"><div class="head"><div><h2>طباعة أسماء عدة أقسام في قائمة واحدة</h2><span class="note">اختر الأقسام، وتُدمج أسماؤها في جدول واحد مع عمود للقسم</span></div></div>'+
+  return '<section class="card" id="multiCls"><div class="head"><div><h2>طباعة أسماء عدة أقسام في قائمة واحدة</h2><span class="note">اختر الأقسام، وتُدمج أسماؤها في جدول واحد مع عمود للقسم'+(oralRows().length?'، وتُضاف أعمدة المواد الشفوية ('+oralRows().map(([,l])=>l).join('، ')+')':'')+'</span></div></div>'+
     '<div class="mc-chips">'+chips+'</div>'+
     '<div class="row" style="margin-top:12px"><label class="f">ترتيب القائمة<select data-change="mcSort">'+sortOpts+'</select></label></div>'+
     '<div class="stripe" style="margin-top:12px;flex-wrap:wrap"><button class="small" data-act="mcAll">تحديد الكل</button><button class="small" data-act="mcNone">مسح الاختيار</button><button class="small" data-act="mcPrint"'+dis+'>🖨 طباعة</button><button class="primary small" data-act="mcPdf"'+dis+'>تنزيل PDF</button><button class="small" data-act="mcXlsx"'+dis+'>تنزيل Excel</button><span class="note">'+rows.length+' طالبًا محددًا</span></div></section>';
@@ -2511,9 +2511,16 @@ function multiHead(rows){
   const names=CLASSES.filter(c=>multiCls.includes(c.id)&&!c.mergedInto).map(c=>clsName(c.id)).join('، ');
   return '<b>'+esc(PS.arName)+'</b><h2>قائمة الطلاب — '+esc(names)+'</h2><span>عدد الطلاب: '+rows.length+' · '+esc(TODAY)+'</span>';
 }
+// أعمدة المواد الشفوية فقط (تُضاف إلى القائمة عند تحديدها)
+function gradeOf(sid,k){const v=(D.results[sid]||{})[k];return typeof v==='number'?v:'—';}
 function multiTable(rows,cls){
-  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>القسم</th></tr></thead><tbody>'+
-    rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.id)+'</td><td>'+esc(clsName(x.c.id))+'</td></tr>').join('')+'</tbody></table>';
+  const oc=oralRows();
+  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>القسم</th>'+oc.map(([,l])=>'<th>'+esc(l)+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.id)+'</td><td>'+esc(clsName(x.c.id))+'</td>'+oc.map(([k])=>'<td class="num">'+gradeOf(x.s.id,k)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+}
+function multiRowsXlsx(rows){
+  const oc=oralRows();
+  return rows.map((x,i)=>[i+1,x.s.name||'',String(x.s.id||''),clsName(x.c.id)].concat(oc.map(([k])=>gradeOf(x.s.id,k))));
 }
 function printMulti(){
   const rows=multiRows();
@@ -2619,7 +2626,7 @@ async function exportXlsx(base,head,rows,sheetName){
 async function multiXlsx(){
   const rows=multiRows();
   if(!rows.length){setMsg('اختر قسمًا واحدًا على الأقل.','err');return render();}
-  await exportXlsx('قائمة-الطلاب',['#','الاسم','الرقم','القسم'],rows.map((x,i)=>[i+1,x.s.name||'',String(x.s.id||''),clsName(x.c.id)]),'الطلاب');
+  await exportXlsx('قائمة-الطلاب',['#','الاسم','الرقم','القسم'].concat(oralRows().map(([,l])=>l)),multiRowsXlsx(rows),'الطلاب');
 }
 async function paidXlsx(){
   const rows=paidRows();

@@ -2504,7 +2504,7 @@ function multiClsHtml(){
   return '<section class="card" id="multiCls"><div class="head"><div><h2>طباعة أسماء عدة أقسام في قائمة واحدة</h2><span class="note">اختر الأقسام، وتُدمج أسماؤها في جدول واحد مع عمود للقسم</span></div></div>'+
     '<div class="mc-chips">'+chips+'</div>'+
     '<div class="row" style="margin-top:12px"><label class="f">ترتيب القائمة<select data-change="mcSort">'+sortOpts+'</select></label></div>'+
-    '<div class="stripe" style="margin-top:12px;flex-wrap:wrap"><button class="small" data-act="mcAll">تحديد الكل</button><button class="small" data-act="mcNone">مسح الاختيار</button><button class="small" data-act="mcPrint"'+dis+'>🖨 طباعة</button><button class="primary small" data-act="mcPdf"'+dis+'>تنزيل PDF</button><span class="note">'+rows.length+' طالبًا محددًا</span></div></section>';
+    '<div class="stripe" style="margin-top:12px;flex-wrap:wrap"><button class="small" data-act="mcAll">تحديد الكل</button><button class="small" data-act="mcNone">مسح الاختيار</button><button class="small" data-act="mcPrint"'+dis+'>🖨 طباعة</button><button class="primary small" data-act="mcPdf"'+dis+'>تنزيل PDF</button><button class="small" data-act="mcXlsx"'+dis+'>تنزيل Excel</button><span class="note">'+rows.length+' طالبًا محددًا</span></div></section>';
 }
 function multiHead(rows){
   const names=CLASSES.filter(c=>multiCls.includes(c.id)&&!c.mergedInto).map(c=>clsName(c.id)).join('، ');
@@ -2572,6 +2572,56 @@ async function savePdfFile(pdf,fname){
     }
   }
   pdf.save(fname);setMsg('تم تنزيل ملف PDF.','ok');
+}
+// تصدير Excel (xlsx): تحميل SheetJS عند الحاجة، وإن تعذّر فيُصدَّر CSV يفتح في Excel
+function xlLoad(){return new Promise((res,rej)=>{
+  if(window.XLSX)return res();
+  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+  s.onload=()=>res();s.onerror=()=>rej(new Error('xlsx'));document.head.appendChild(s);
+});}
+async function saveBlobFile(blob,fname){
+  let dl=null;
+  try{dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;}catch(e){dl=null;}
+  if(dl){
+    try{await dl.save({filename:fname,data:blob});setMsg('تم حفظ الملف.','ok');}
+    catch(e){setMsg(e&&e.code==='declined'?'تم إلغاء الحفظ.':'تعذّر حفظ الملف الآن.','err');}
+    return render();
+  }
+  const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if(isMobile&&navigator.share&&navigator.canShare){
+    try{
+      const file=new File([blob],fname,{type:blob.type});
+      if(navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:fname});
+        setMsg('اختر «حفظ في الملفات» أو أي تطبيق لحفظ الملف.','ok');return render();
+      }
+    }catch(e){if(e&&e.name==='AbortError'){setMsg('تم إلغاء الحفظ.','err');return render();}}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  setMsg('تم تنزيل الملف.','ok');render();
+}
+async function exportXlsx(base,head,rows,sheetName){
+  try{await xlLoad();}catch(e){return exportCsv(base,head,rows);}
+  const ws=XLSX.utils.aoa_to_sheet([head,...rows]);
+  ws['!cols']=head.map((h,i)=>({wch:Math.max(10,...[h,...rows.map(r=>r[i])].map(v=>String(v==null?'':v).length))+2}));
+  ws['!views']=[{rightToLeft:true}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,sheetName||'القائمة');
+  const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  await saveBlobFile(new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),base+'-'+TODAY+'.xlsx');
+}
+async function multiXlsx(){
+  const rows=multiRows();
+  if(!rows.length){setMsg('اختر قسمًا واحدًا على الأقل.','err');return render();}
+  await exportXlsx('قائمة-الطلاب',['#','الاسم','الرقم','القسم'],rows.map((x,i)=>[i+1,x.s.name||'',String(x.s.id||''),clsName(x.c.id)]),'الطلاب');
+}
+async function paidXlsx(){
+  const rows=paidRows();
+  if(!rows.length){setMsg('لا يوجد طلاب لتصديرهم.','err');return render();}
+  await exportXlsx((paidTab==='paid'?'المسددون':'غير-المسددين')+'-'+clsName(paidCls||CLASSES[0].id),
+    ['#','الاسم','الرقم','القسم','المستحق','المدفوع','المتبقي','آخر دفعة'],
+    rows.map((x,i)=>[i+1,x.s.name||'',String(x.s.id||''),clsName(x.s.cls),x.due,x.paid,x.rest,x.last||'']),'القائمة');
 }
 async function multiPdf(){
   const rows=multiRows();
@@ -3106,7 +3156,7 @@ function paidPanelHtml(){
   const sumLbl=paidTab==='paid'?'إجمالي المدفوع '+fmt(sumOf(rows,x=>x.paid)):'إجمالي المتبقي '+fmt(sumOf(rows,x=>x.rest));
   const empty=paidTab==='paid'?'لا يوجد طلاب مسددون في هذا القسم بعد.':'لا يوجد طلاب غير مسددين في هذا القسم.';
   return '<div id="paidPanel" class="pd-panel"><div class="head"><div><h3>'+paidTitle()+'</h3><span class="note">'+rows.length+' طالب · '+sumLbl+' XOF</span></div>'+
-    '<div class="stripe"><button class="small" data-act="paidPrint">طباعة</button><button class="primary small" data-act="paidPdf">تنزيل PDF</button>'+(GSHEET_CLIENT_ID?'<button class="small" data-act="paidSheet">تصدير إلى Google Sheets</button>':'')+'</div></div>'+
+    '<div class="stripe"><button class="small" data-act="paidPrint">طباعة</button><button class="primary small" data-act="paidPdf">تنزيل PDF</button><button class="small" data-act="paidXlsx">تنزيل Excel</button>'+(GSHEET_CLIENT_ID?'<button class="small" data-act="paidSheet">تصدير إلى Google Sheets</button>':'')+'</div></div>'+
     '<div class="pd-tabs"><button class="small'+(paidTab==='paid'?' primary':'')+'" data-act="paidTab" data-v="paid">المسددون</button><button class="small'+(paidTab==='unpaid'?' primary':'')+'" data-act="paidTab" data-v="unpaid">غير المسددين</button></div>'+
     '<div class="pd-bar"><select data-change="paidCls" aria-label="الصف">'+clsOpts+'</select><select data-change="paidMode" aria-label="نوع الفلترة">'+modeOpts+'</select><select data-change="paidSort" aria-label="الترتيب">'+[['amount','ترتيب: حسب المبلغ'],['name','ترتيب: حسب الاسم (أ-ي)'],['id','ترتيب: حسب الرقم']].map(([v,l])=>'<option value="'+v+'"'+(paidSort===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
     (rows.length?'<div class="scroll">'+paidTableMarkup(rows,'pd-tbl')+'</div>':'<span class="muted">'+empty+'</span>')+'</div>';
@@ -7661,6 +7711,8 @@ document.addEventListener('click',function(e){
     case 'mcNone': multiCls=[]; render(); break;
     case 'mcPrint': printMulti(); break;
     case 'mcPdf': multiPdf(); break;
+    case 'mcXlsx': multiXlsx(); break;
+    case 'paidXlsx': paidXlsx(); break;
     case 'paidPrint': printPaid(); break;
     case 'clsMergeYes': clsMergeDo(); break;
     case 'clsCancel': clsDraft=null; render(); break;

@@ -104,6 +104,7 @@
 .mc-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #E6E0CF;border-radius:999px;padding:8px 12px;cursor:pointer;min-height:40px;background:#fff}
 .mc-chip.on{background:#E7F4EE;border-color:#12B76A}
 .mc-chip input{width:18px;height:18px}
+.mc-sub{margin-top:16px;padding-top:10px;border-top:1px solid #EFEBDD}
 .pd-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .pd-bar select{min-height:42px;border-radius:12px}
 .pd-tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
@@ -2503,8 +2504,10 @@ function multiClsHtml(){
   const rows=multiRows(), dis=rows.length?'':' disabled';
   const sortOpts=[['name','حسب الاسم (أ-ي)'],['id','حسب الرقم'],['class','حسب القسم ثم الاسم']].map(([v,l])=>'<option value="'+v+'"'+(multiSort===v?' selected':'')+'>'+l+'</option>').join('');
   return '<section class="card" id="multiCls"><div class="head"><div><h2>طباعة أسماء عدة أقسام في قائمة واحدة</h2><span class="note">اختر الأقسام، وتُدمج أسماؤها في جدول واحد مع عمود للقسم'+(oralRows().length?'، وتُضاف أعمدة المواد الشفوية ('+oralRows().map(([,l])=>l).join('، ')+')':'')+'</span></div></div>'+
-    '<div class="mc-chips">'+chips+'</div>'+
-    '<div class="row" style="margin-top:12px"><label class="f">ترتيب القائمة<select data-change="mcSort">'+sortOpts+'</select></label></div>'+
+    '<div class="mc-sub"><b>١. الأقسام</b></div><div class="mc-chips">'+chips+'</div>'+
+    '<div class="mc-sub"><b>٢. المواد الشفوية</b> <span class="note">تُضاف كأعمدة في القائمة</span></div><div class="mc-chips">'+oralChips()+'</div>'+
+    '<div class="mc-sub"><b>٣. الترتيب والتصدير</b></div>'+
+    '<div class="row" style="margin-top:4px"><label class="f">ترتيب القائمة<select data-change="mcSort">'+sortOpts+'</select></label></div>'+
     '<div class="stripe" style="margin-top:12px;flex-wrap:wrap"><button class="small" data-act="mcAll">تحديد الكل</button><button class="small" data-act="mcNone">مسح الاختيار</button><button class="small" data-act="mcPrint"'+dis+'>🖨 طباعة</button><button class="primary small" data-act="mcPdf"'+dis+'>تنزيل PDF</button><button class="small" data-act="mcXlsx"'+dis+'>تنزيل Excel</button><span class="note">'+rows.length+' طالبًا محددًا</span></div></section>';
 }
 function multiHead(rows){
@@ -3321,7 +3324,7 @@ function vResults(){
    '<label class="f">العلامة<input id="resFillVal" type="number" min="0" max="20" step="0.5" inputmode="decimal" placeholder="مثال: 15"></label>'+
    '<button class="primary" data-act="resFill"'+dis()+'>تعبئة الفارغ</button></div></section>':'';
   return '<header class="head"><div><h1>'+t('النتائج والامتحانات','Résultats et examens')+'</h1><span class="muted">الفصل الأول 2026 – 2027 · من 20</span></div></header>'+
-  banner()+msgHtml()+multiClsHtml()+oralHtml()+
+  banner()+msgHtml()+multiClsHtml()+
   '<section class="card res-top"><div class="row"><label class="f">القسم<select data-change="resCls">'+CLASSES.map(x=>'<option value="'+x.id+'"'+(x.id===c.id?' selected':'')+'>'+esc(t(x.ar,x.fr))+'</option>').join('')+'</select></label></div>'+
   (list.length?'<div class="res-prog"><div class="stripe" style="justify-content:space-between"><span>أدخلتَ نتائج <b class="num" id="res-done">'+done+'</b> من <b class="num">'+list.length+'</b> طالبًا</span><b class="num" id="res-pct">'+pct+'%</b></div><div class="bar" role="img" aria-label="نسبة الإدخال '+pct+'%"><i id="res-bar" style="width:'+pct+'%"></i></div></div>':'')+
   '</section>'+subjMgrHtml()+fill+
@@ -3366,6 +3369,10 @@ async function setOral(k,on){
   render();
 }
 function oralRows(){return SUBJECTS.filter(([k])=>ORAL.includes(k));}
+function oralChips(){
+  const can=canAddPeople();
+  return SUBJECTS.map(([k,l])=>'<label class="mc-chip'+(ORAL.includes(k)?' on':'')+'"><input type="checkbox" data-change="oralTog" data-k="'+esc(k)+'"'+(ORAL.includes(k)?' checked':'')+(can?'':' disabled')+'> '+esc(l)+'</label>').join('');
+}
 function oralHtml(){
   const can=canAddPeople();
   const chips=SUBJECTS.map(([k,l])=>'<label class="mc-chip'+(ORAL.includes(k)?' on':'')+'"><input type="checkbox" data-change="oralTog" data-k="'+esc(k)+'"'+(ORAL.includes(k)?' checked':'')+(can?'':' disabled')+'> '+esc(l)+'</label>').join('');

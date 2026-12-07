@@ -100,6 +100,10 @@
 .pd-panel{margin-top:18px;border-top:1px solid #E6E0CF;padding-top:14px}
 .pd-panel h3{margin:0;font-size:18px;font-weight:800}
 .pd-tabs{display:flex;gap:8px;margin-top:12px}
+.mc-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.mc-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #E6E0CF;border-radius:999px;padding:8px 12px;cursor:pointer;min-height:40px;background:#fff}
+.mc-chip.on{background:#E7F4EE;border-color:#12B76A}
+.mc-chip input{width:18px;height:18px}
 .pd-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .pd-bar select{min-height:42px;border-radius:12px}
 .pd-tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
@@ -2357,7 +2361,7 @@ function studentTable(){
 function vStudents(){
   return '<header class="head"><div><h1>'+t('الطلاب','Élèves')+'</h1><span class="muted">'+D.students.length+' طالبًا مسجلًا</span></div>'+studentsToolbar()+'</header>'+
   banner()+msgHtml()+
-  genderSummaryHtml()+sectionSummaryHtml()+trashHtml()+'<section class="card" id="stuList" style="order:1"><div class="row">'+
+  genderSummaryHtml()+sectionSummaryHtml()+trashHtml()+multiClsHtml()+'<section class="card" id="stuList" style="order:1"><div class="row">'+
     '<label class="f">بحث بالاسم أو الرقم<input type="search" id="stuQ" value="'+esc(stuQ)+'" placeholder="مثال: ETU-2026-0001" oninput="window.__q&&window.__q(this.value)"></label>'+
     '<label class="f">القسم<select data-change="stuCls"><option value="all">كل الأقسام</option>'+CLASSES.map(c=>'<option value="'+c.id+'"'+(stuCls===c.id?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('')+'</select></label>'+
   '<button class="small" data-act="stuPrintNames" style="align-self:flex-end;min-height:44px">🖨 طباعة أسماء الصف</button>'+
@@ -2476,6 +2480,90 @@ function feesListHtml(){
   '<div id="feeLstBox">'+feesTableHtml(feeRows())+'</div></section>';
 }
 // طباعة أسماء طلاب صف محدَّد فقط
+let multiCls=[];
+function multiRows(){
+  const out=[];
+  CLASSES.filter(c=>multiCls.includes(c.id)&&!c.mergedInto).forEach(c=>{
+    D.students.filter(s=>s.cls===c.id).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar')).forEach(s=>out.push({s,c}));
+  });
+  return out;
+}
+function multiClsHtml(){
+  const avail=CLASSES.filter(c=>!c.mergedInto);
+  const chips=avail.map(c=>{
+    const n=D.students.filter(s=>s.cls===c.id).length, on=multiCls.includes(c.id);
+    return '<label class="mc-chip'+(on?' on':'')+'"><input type="checkbox" data-change="mcTog" data-id="'+esc(c.id)+'"'+(on?' checked':'')+'> '+esc(t(c.ar,c.fr))+' <span class="muted">('+n+')</span></label>';
+  }).join('');
+  const rows=multiRows(), dis=rows.length?'':' disabled';
+  return '<section class="card" id="multiCls"><div class="head"><div><h2>طباعة أسماء عدة أقسام في قائمة واحدة</h2><span class="note">اختر الأقسام، وتُدمج أسماؤها في جدول واحد مع عمود للقسم</span></div></div>'+
+    '<div class="mc-chips">'+chips+'</div>'+
+    '<div class="stripe" style="margin-top:12px;flex-wrap:wrap"><button class="small" data-act="mcAll">تحديد الكل</button><button class="small" data-act="mcNone">مسح الاختيار</button><button class="small" data-act="mcPrint"'+dis+'>🖨 طباعة</button><button class="primary small" data-act="mcPdf"'+dis+'>تنزيل PDF</button><span class="note">'+rows.length+' طالبًا محددًا</span></div></section>';
+}
+function multiHead(rows){
+  const names=CLASSES.filter(c=>multiCls.includes(c.id)&&!c.mergedInto).map(c=>clsName(c.id)).join('، ');
+  return '<b>'+esc(PS.arName)+'</b><h2>قائمة الطلاب — '+esc(names)+'</h2><span>عدد الطلاب: '+rows.length+' · '+esc(TODAY)+'</span>';
+}
+function multiTable(rows,cls){
+  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>القسم</th></tr></thead><tbody>'+
+    rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.id)+'</td><td>'+esc(clsName(x.c.id))+'</td></tr>').join('')+'</tbody></table>';
+}
+function printMulti(){
+  const rows=multiRows();
+  if(!rows.length){setMsg('اختر قسمًا واحدًا على الأقل.','err');return render();}
+  let box=document.getElementById('prnArea');
+  if(!box){box=document.createElement('div');box.id='prnArea';document.body.appendChild(box);}
+  box.innerHTML='<div class="prn-head">'+multiHead(rows)+'</div>'+multiTable(rows,'');
+  document.body.classList.add('prn-on');
+  const done=()=>{document.body.classList.remove('prn-on');window.removeEventListener('afterprint',done);};
+  window.addEventListener('afterprint',done);
+  window.print();
+}
+// يبني ملف PDF من عنوان وجدول (صفحات A4 متتابعة)، ويعيد null إذا لم تُحمَّل المكتبة
+async function buildPdfFromHtml(headHtml,tableHtml){
+  const JS=(window.jspdf&&window.jspdf.jsPDF)||window.jsPDF;
+  if(!JS||typeof html2canvas!=='function')return null;
+  const box=document.createElement('div');
+  box.style.cssText='position:absolute;top:0;left:0;width:794px;background:#fff;color:#111;font-family:Arial,Tahoma,sans-serif;direction:rtl;padding:32px;box-sizing:border-box;z-index:-1';
+  box.innerHTML='<style>.pdx table{width:100%;border-collapse:collapse;font-size:13px}.pdx th,.pdx td{border:1px solid #999;padding:6px 8px;text-align:start}.pdx th{background:#eee}</style>'+
+    '<div style="text-align:center;margin-bottom:16px">'+headHtml+'</div><div class="pdx">'+tableHtml+'</div>';
+  document.body.appendChild(box);
+  try{
+    const canvas=await html2canvas(box,{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:794});
+    const pdf=new JS({unit:'mm',format:'a4',orientation:'portrait'});
+    const pxPerMm=canvas.width/210, pageHpx=Math.floor(297*pxPerMm);
+    let y=0,first=true;
+    while(y<canvas.height){
+      const h=Math.min(pageHpx,canvas.height-y);
+      const part=document.createElement('canvas');part.width=canvas.width;part.height=h;
+      part.getContext('2d').drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
+      if(!first)pdf.addPage();first=false;
+      pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',0,0,210,h/pxPerMm);
+      y+=h;
+    }
+    return pdf;
+  }finally{box.remove();}
+}
+// يحفظ الملف عبر ميزة التنزيل المعتمدة، وإلا عبر تنزيل المتصفح العادي
+async function savePdfFile(pdf,fname){
+  let dl=null;
+  try{dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;}catch(e){dl=null;}
+  if(dl){
+    try{await dl.save({filename:fname,data:pdf.output('blob')});setMsg('تم حفظ ملف PDF.','ok');}
+    catch(e){const c=(e&&e.code)||'unavailable';setMsg(c==='declined'?'تم إلغاء التنزيل.':'تعذّر التنزيل ('+c+').','err');}
+    return;
+  }
+  pdf.save(fname);setMsg('تم تنزيل ملف PDF.','ok');
+}
+async function multiPdf(){
+  const rows=multiRows();
+  if(!rows.length){setMsg('اختر قسمًا واحدًا على الأقل.','err');return render();}
+  try{
+    const pdf=await buildPdfFromHtml(multiHead(rows),multiTable(rows,'pdx-tbl'));
+    if(!pdf)return printMulti();
+    await savePdfFile(pdf,'قائمة-الطلاب-'+TODAY+'.pdf');
+    render();
+  }catch(e){setMsg('تعذّر إنشاء ملف PDF، سيتم فتح نافذة الطباعة.','err');render();printMulti();}
+}
 function printClsNames(cid){
   if(!cid||cid==='all'){setMsg('اختر الصف أولًا من قائمة الصفوف، ثم اطبع الأسماء.','err');return render();}
   const list=D.students.filter(s=>s.cls===cid).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));
@@ -3039,17 +3127,8 @@ async function downloadPaidPdf(){
       y+=h;
     }
     const fname=(paidTab==='paid'?'المسددون':'غير-المسددين')+'-'+clsName(paidCls||CLASSES[0].id)+'-'+TODAY+'.pdf';
-    const blob=pdf.output('blob');
-    let dl=null;
-    try{dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;}catch(e){dl=null;}
-    if(!dl){setMsg('التنزيل المباشر غير متاح هنا، سيتم فتح نافذة الطباعة. اختر «حفظ كـ PDF».','err');render();printPaid();return;}
-    try{
-      await dl.save({filename:fname,data:blob});
-      setMsg('تم حفظ ملف PDF.','ok');render();
-    }catch(e){
-      const code=(e&&e.code)||'unavailable';
-      setMsg(code==='declined'?'تم إلغاء التنزيل.':'تعذّر التنزيل ('+code+').','err');render();
-    }
+    await savePdfFile(pdf,fname);
+    render();
   }catch(e){
     setMsg('تعذّر إنشاء ملف PDF، سيتم فتح نافذة الطباعة. اختر «حفظ كـ PDF».','err');render();printPaid();return;
   }finally{box.remove();}
@@ -7555,6 +7634,10 @@ document.addEventListener('click',function(e){
     case 'paidView': paidCls=a.dataset.id; paidTab=a.dataset.v||'paid'; paidMode=PAID_MODES[paidTab][0][0]; render(); setTimeout(()=>{const e=document.getElementById('paidPanel');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},60); break;
     case 'paidPdf': downloadPaidPdf(); break;
     case 'paidSheet': paidToSheet(); break;
+    case 'mcAll': multiCls=CLASSES.filter(c=>!c.mergedInto).map(c=>c.id); render(); break;
+    case 'mcNone': multiCls=[]; render(); break;
+    case 'mcPrint': printMulti(); break;
+    case 'mcPdf': multiPdf(); break;
     case 'paidPrint': printPaid(); break;
     case 'clsMergeYes': clsMergeDo(); break;
     case 'clsCancel': clsDraft=null; render(); break;
@@ -7605,6 +7688,7 @@ document.addEventListener('change',function(e){
   if(k==='clsStage'){clsSetStage(el.dataset.id,el.value);}
   if(k==='paidCls'){paidCls=el.value;render();}
   if(k==='paidMode'){paidMode=el.value;render();}
+  if(k==='mcTog'){const id=el.dataset.id;multiCls=el.checked?[...new Set([...multiCls,id])]:multiCls.filter(x=>x!==id);render();}
   if(k==='impClass'){impDefCls=el.value;render();}
   if(k==='stuGender'){stuGender=el.value;render();}
   if(k==='stuSec'){stuSec=el.value;render();}

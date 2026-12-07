@@ -2482,7 +2482,7 @@ function feesListHtml(){
   '<div id="feeLstBox">'+feesTableHtml(feeRows())+'</div></section>';
 }
 // طباعة أسماء طلاب صف محدَّد فقط
-let multiCls=[], multiSort='name', paidSort='amount';
+let multiCls=[], multiSort='name', paidSort='amount', multiCols={id:true,cls:true};
 function multiRows(){
   const out=[];
   CLASSES.filter(c=>multiCls.includes(c.id)&&!c.mergedInto).forEach(c=>{
@@ -2506,7 +2506,8 @@ function multiClsHtml(){
   return '<section class="card" id="multiCls"><div class="head"><div><h2>طباعة أسماء عدة أقسام في قائمة واحدة</h2><span class="note">اختر الأقسام، وتُدمج أسماؤها في جدول واحد مع عمود للقسم'+(oralRows().length?'، وتُضاف أعمدة المواد الشفوية ('+oralRows().map(([,l])=>l).join('، ')+')':'')+'</span></div></div>'+
     '<div class="mc-sub"><b>١. الأقسام</b></div><div class="mc-chips">'+chips+'</div>'+
     '<div class="mc-sub"><b>٢. المواد الشفوية</b> <span class="note">تُضاف كأعمدة في القائمة</span></div><div class="mc-chips">'+oralChips()+'</div>'+
-    '<div class="mc-sub"><b>٣. الترتيب والتصدير</b></div>'+
+    '<div class="mc-sub"><b>٣. الأعمدة والترتيب والتصدير</b> <span class="note">الاسم يظهر دائمًا</span></div>'+
+    '<div class="mc-chips">'+[['id','الرقم'],['cls','القسم']].map(([c,l])=>'<label class="mc-chip'+(multiCols[c]?' on':'')+'"><input type="checkbox" data-change="mcCol" data-c="'+c+'"'+(multiCols[c]?' checked':'')+'> '+l+'</label>').join('')+'</div>'+
     '<div class="row" style="margin-top:4px"><label class="f">ترتيب القائمة<select data-change="mcSort">'+sortOpts+'</select></label></div>'+
     '<div class="stripe" style="margin-top:12px;flex-wrap:wrap"><button class="small" data-act="mcAll">تحديد الكل</button><button class="small" data-act="mcNone">مسح الاختيار</button><button class="small" data-act="mcPrint"'+dis+'>🖨 طباعة</button><button class="primary small" data-act="mcPdf"'+dis+'>تنزيل PDF</button><button class="small" data-act="mcXlsx"'+dis+'>تنزيل Excel</button><span class="note">'+rows.length+' طالبًا محددًا</span></div></section>';
 }
@@ -2516,14 +2517,23 @@ function multiHead(rows){
 }
 // أعمدة المواد الشفوية فقط (تُضاف إلى القائمة عند تحديدها)
 function gradeOf(sid,k){const v=(D.results[sid]||{})[k];return typeof v==='number'?v:'—';}
+// الأعمدة المختارة للقائمة: الاسم دائمًا، والرقم والقسم حسب الاختيار، ثم المواد الشفوية
+function multiColDefs(){
+  const d=[['#',x=>x.i]];
+  d.push(['الاسم',x=>x.s.name||'']);
+  if(multiCols.id)d.push(['الرقم',x=>String(x.s.id||'')]);
+  if(multiCols.cls)d.push(['القسم',x=>clsName(x.c.id)]);
+  oralRows().forEach(([k,l])=>d.push([l,x=>gradeOf(x.s.id,k)]));
+  return d;
+}
 function multiTable(rows,cls){
-  const oc=oralRows();
-  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>القسم</th>'+oc.map(([,l])=>'<th>'+esc(l)+'</th>').join('')+'</tr></thead><tbody>'+
-    rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.id)+'</td><td>'+esc(clsName(x.c.id))+'</td>'+oc.map(([k])=>'<td class="num">'+gradeOf(x.s.id,k)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  const d=multiColDefs(), list=rows.map((x,i)=>Object.assign({i:i+1},x));
+  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr>'+d.map(([h])=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+
+    list.map(x=>'<tr>'+d.map(([,f])=>'<td>'+esc(f(x))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 }
 function multiRowsXlsx(rows){
-  const oc=oralRows();
-  return rows.map((x,i)=>[i+1,x.s.name||'',String(x.s.id||''),clsName(x.c.id)].concat(oc.map(([k])=>gradeOf(x.s.id,k))));
+  const d=multiColDefs();
+  return rows.map((x,i)=>{const y=Object.assign({i:i+1},x);return d.map(([,f])=>f(y));});
 }
 function printMulti(){
   const rows=multiRows();
@@ -2629,7 +2639,7 @@ async function exportXlsx(base,head,rows,sheetName){
 async function multiXlsx(){
   const rows=multiRows();
   if(!rows.length){setMsg('اختر قسمًا واحدًا على الأقل.','err');return render();}
-  await exportXlsx('قائمة-الطلاب',['#','الاسم','الرقم','القسم'].concat(oralRows().map(([,l])=>l)),multiRowsXlsx(rows),'الطلاب');
+  await exportXlsx('قائمة-الطلاب',multiColDefs().map(([h])=>h),multiRowsXlsx(rows),'الطلاب');
 }
 async function paidXlsx(){
   const rows=paidRows();
@@ -7820,6 +7830,7 @@ document.addEventListener('change',function(e){
   if(k==='clsStage'){clsSetStage(el.dataset.id,el.value);}
   if(k==='paidCls'){paidCls=el.value;render();}
   if(k==='paidMode'){paidMode=el.value;render();}
+  if(k==='mcCol'){multiCols[el.dataset.c]=el.checked;render();}
   if(k==='oralTog'){setOral(el.dataset.k,el.checked);}
   if(k==='mcSort'){multiSort=el.value;render();}
   if(k==='paidSort'){paidSort=el.value;render();}

@@ -2480,12 +2480,17 @@ function feesListHtml(){
   '<div id="feeLstBox">'+feesTableHtml(feeRows())+'</div></section>';
 }
 // طباعة أسماء طلاب صف محدَّد فقط
-let multiCls=[];
+let multiCls=[], multiSort='name', paidSort='amount';
 function multiRows(){
   const out=[];
   CLASSES.filter(c=>multiCls.includes(c.id)&&!c.mergedInto).forEach(c=>{
-    D.students.filter(s=>s.cls===c.id).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar')).forEach(s=>out.push({s,c}));
+    D.students.filter(s=>s.cls===c.id).forEach(s=>out.push({s,c}));
   });
+  const byName=(a,b)=>String(a.s.name||'').localeCompare(String(b.s.name||''),'ar');
+  const byId=(a,b)=>String(a.s.id||'').localeCompare(String(b.s.id||''),undefined,{numeric:true});
+  if(multiSort==='id')out.sort(byId);
+  else if(multiSort==='class')out.sort((a,b)=>(CLASSES.indexOf(a.c)-CLASSES.indexOf(b.c))||byName(a,b));
+  else out.sort(byName);
   return out;
 }
 function multiClsHtml(){
@@ -2495,8 +2500,10 @@ function multiClsHtml(){
     return '<label class="mc-chip'+(on?' on':'')+'"><input type="checkbox" data-change="mcTog" data-id="'+esc(c.id)+'"'+(on?' checked':'')+'> '+esc(t(c.ar,c.fr))+' <span class="muted">('+n+')</span></label>';
   }).join('');
   const rows=multiRows(), dis=rows.length?'':' disabled';
+  const sortOpts=[['name','حسب الاسم (أ-ي)'],['id','حسب الرقم'],['class','حسب القسم ثم الاسم']].map(([v,l])=>'<option value="'+v+'"'+(multiSort===v?' selected':'')+'>'+l+'</option>').join('');
   return '<section class="card" id="multiCls"><div class="head"><div><h2>طباعة أسماء عدة أقسام في قائمة واحدة</h2><span class="note">اختر الأقسام، وتُدمج أسماؤها في جدول واحد مع عمود للقسم</span></div></div>'+
     '<div class="mc-chips">'+chips+'</div>'+
+    '<div class="row" style="margin-top:12px"><label class="f">ترتيب القائمة<select data-change="mcSort">'+sortOpts+'</select></label></div>'+
     '<div class="stripe" style="margin-top:12px;flex-wrap:wrap"><button class="small" data-act="mcAll">تحديد الكل</button><button class="small" data-act="mcNone">مسح الاختيار</button><button class="small" data-act="mcPrint"'+dis+'>🖨 طباعة</button><button class="primary small" data-act="mcPdf"'+dis+'>تنزيل PDF</button><span class="note">'+rows.length+' طالبًا محددًا</span></div></section>';
 }
 function multiHead(rows){
@@ -2551,6 +2558,18 @@ async function savePdfFile(pdf,fname){
     try{await dl.save({filename:fname,data:pdf.output('blob')});setMsg('تم حفظ ملف PDF.','ok');}
     catch(e){const c=(e&&e.code)||'unavailable';setMsg(c==='declined'?'تم إلغاء التنزيل.':'تعذّر التنزيل ('+c+').','err');}
     return;
+  }
+  const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if(isMobile&&navigator.share&&navigator.canShare){
+    try{
+      const file=new File([pdf.output('blob')],fname,{type:'application/pdf'});
+      if(navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:fname});
+        setMsg('اختر «حفظ في الملفات» أو أي تطبيق لحفظ الملف.','ok');return;
+      }
+    }catch(e){
+      if(e&&e.name==='AbortError'){setMsg('تم إلغاء الحفظ.','err');return;}
+    }
   }
   pdf.save(fname);setMsg('تم تنزيل ملف PDF.','ok');
 }
@@ -3065,7 +3084,11 @@ function paidRows(){
   }).filter(x=>{
     if(paidTab==='paid')return x.paid>0&&(paidMode==='all_paid'||(paidMode==='full'?x.rest<=0:x.rest>0));
     return x.rest>0&&(paidMode==='zero'?x.paid===0:true);
-  }).sort((a,b)=>paidTab==='paid'?((b.paid-a.paid)||String(a.s.name||'').localeCompare(String(b.s.name||''),'ar')):((b.rest-a.rest)||String(a.s.name||'').localeCompare(String(b.s.name||''),'ar')));
+  }).sort((a,b)=>{
+    if(paidSort==='name')return String(a.s.name||'').localeCompare(String(b.s.name||''),'ar');
+    if(paidSort==='id')return String(a.s.id||'').localeCompare(String(b.s.id||''),undefined,{numeric:true});
+    return paidTab==='paid'?((b.paid-a.paid)||String(a.s.name||'').localeCompare(String(b.s.name||''),'ar')):((b.rest-a.rest)||String(a.s.name||'').localeCompare(String(b.s.name||''),'ar'));
+  });
 }
 function paidTitle(){return paidTab==='paid'?'الطلاب المسددون':'الطلاب غير المسددين';}
 function paidModeLabel(){const all=[...PAID_MODES.paid,...PAID_MODES.unpaid];return (all.find(m=>m[0]===paidMode)||[])[1]||'';}
@@ -3085,7 +3108,7 @@ function paidPanelHtml(){
   return '<div id="paidPanel" class="pd-panel"><div class="head"><div><h3>'+paidTitle()+'</h3><span class="note">'+rows.length+' طالب · '+sumLbl+' XOF</span></div>'+
     '<div class="stripe"><button class="small" data-act="paidPrint">طباعة</button><button class="primary small" data-act="paidPdf">تنزيل PDF</button>'+(GSHEET_CLIENT_ID?'<button class="small" data-act="paidSheet">تصدير إلى Google Sheets</button>':'')+'</div></div>'+
     '<div class="pd-tabs"><button class="small'+(paidTab==='paid'?' primary':'')+'" data-act="paidTab" data-v="paid">المسددون</button><button class="small'+(paidTab==='unpaid'?' primary':'')+'" data-act="paidTab" data-v="unpaid">غير المسددين</button></div>'+
-    '<div class="pd-bar"><select data-change="paidCls" aria-label="الصف">'+clsOpts+'</select><select data-change="paidMode" aria-label="نوع الفلترة">'+modeOpts+'</select></div>'+
+    '<div class="pd-bar"><select data-change="paidCls" aria-label="الصف">'+clsOpts+'</select><select data-change="paidMode" aria-label="نوع الفلترة">'+modeOpts+'</select><select data-change="paidSort" aria-label="الترتيب">'+[['amount','ترتيب: حسب المبلغ'],['name','ترتيب: حسب الاسم (أ-ي)'],['id','ترتيب: حسب الرقم']].map(([v,l])=>'<option value="'+v+'"'+(paidSort===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
     (rows.length?'<div class="scroll">'+paidTableMarkup(rows,'pd-tbl')+'</div>':'<span class="muted">'+empty+'</span>')+'</div>';
 }
 function paidPrintHead(rows){
@@ -7688,6 +7711,8 @@ document.addEventListener('change',function(e){
   if(k==='clsStage'){clsSetStage(el.dataset.id,el.value);}
   if(k==='paidCls'){paidCls=el.value;render();}
   if(k==='paidMode'){paidMode=el.value;render();}
+  if(k==='mcSort'){multiSort=el.value;render();}
+  if(k==='paidSort'){paidSort=el.value;render();}
   if(k==='mcTog'){const id=el.dataset.id;multiCls=el.checked?[...new Set([...multiCls,id])]:multiCls.filter(x=>x!==id);render();}
   if(k==='impClass'){impDefCls=el.value;render();}
   if(k==='stuGender'){stuGender=el.value;render();}

@@ -2932,6 +2932,40 @@ function resExtraHtml(c,list){
    '<div class="stripe"><button class="primary" data-act="docCert" data-kind="pdf"'+dis()+'>شهادة تسجيل (PDF)</button><button data-act="docCert" data-kind="png"'+dis()+'>شهادة تسجيل (صورة)</button><button data-act="docResult" data-kind="pdf"'+dis()+'>كشف النتائج الفردي (PDF)</button><button data-act="docResult" data-kind="png"'+dis()+'>كشف النتائج الفردي (صورة)</button></div>':'<span class="muted">لا يوجد طلاب في هذا القسم.</span>')+'</section>';
 }
 // تحليلات الأداء: بطاقات واضحة لكل قسم + قائمة المسددين مع تنزيل PDF
+const GSHEET_CLIENT_ID='';  // Client ID من Google Cloud (OAuth Web client) — يظهر زر التصدير عند إدخاله
+let gsTok=null, gsTokExp=0;
+function gsLoad(){return new Promise((res,rej)=>{
+  if(window.google&&google.accounts&&google.accounts.oauth2)return res();
+  const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';
+  s.onload=()=>res();s.onerror=()=>rej(new Error('تعذّر تحميل خدمة Google'));document.head.appendChild(s);
+});}
+async function gsGetToken(){
+  if(gsTok&&Date.now()<gsTokExp)return gsTok;
+  await gsLoad();
+  return new Promise((res,rej)=>{
+    const c=google.accounts.oauth2.initTokenClient({client_id:GSHEET_CLIENT_ID,scope:'https://www.googleapis.com/auth/spreadsheets',
+      callback:r=>{if(r.error)return rej(new Error(r.error));gsTok=r.access_token;gsTokExp=Date.now()+((Number(r.expires_in)||3000)-60)*1000;res(gsTok);}});
+    c.requestAccessToken({prompt:''});
+  });
+}
+async function paidToSheet(){
+  const rows=paidRows();
+  if(!rows.length){setMsg('لا يوجد طلاب لتصديرهم.','err');return render();}
+  try{
+    const tok=await gsGetToken();
+    const title=(paidTab==='paid'?'المسددون':'غير المسددين')+' - '+clsName(paidCls||CLASSES[0].id)+' - '+TODAY;
+    const head=['#','الاسم','الرقم','القسم','المستحق','المدفوع','المتبقي','آخر دفعة'];
+    const values=[head,...rows.map((x,i)=>[i+1,x.s.name||'',String(x.s.id),clsName(x.s.cls),x.due,x.paid,x.rest,x.last||''])];
+    const H={Authorization:'Bearer '+tok,'Content-Type':'application/json'};
+    const r=await fetch('https://sheets.googleapis.com/v4/spreadsheets',{method:'POST',headers:H,body:JSON.stringify({properties:{title}})});
+    if(!r.ok)throw new Error('إنشاء الجدول ('+r.status+')');
+    const sh=await r.json();
+    const u=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+sh.spreadsheetId+'/values/A1?valueInputOption=RAW',{method:'PUT',headers:H,body:JSON.stringify({values})});
+    if(!u.ok)throw new Error('كتابة البيانات ('+u.status+')');
+    window.open(sh.spreadsheetUrl,'_blank');
+    setMsg('تم إنشاء الجدول في Google Sheets وفتحه.','ok');render();
+  }catch(e){setMsg('تعذّر التصدير إلى Google Sheets: '+(e.message||e),'err');render();}
+}
 let paidCls=null, paidTab='paid', paidMode='all_paid';
 const PAID_MODES={paid:[['all_paid','كل من دفع'],['full','مسدد بالكامل'],['partial','مسدد جزئيًا']],unpaid:[['owing','كل من عليه متبقٍ'],['zero','لم يدفع شيئًا']]};
 function paidRows(){
@@ -2961,7 +2995,7 @@ function paidPanelHtml(){
   const sumLbl=paidTab==='paid'?'إجمالي المدفوع '+fmt(sumOf(rows,x=>x.paid)):'إجمالي المتبقي '+fmt(sumOf(rows,x=>x.rest));
   const empty=paidTab==='paid'?'لا يوجد طلاب مسددون في هذا القسم بعد.':'لا يوجد طلاب غير مسددين في هذا القسم.';
   return '<div id="paidPanel" class="pd-panel"><div class="head"><div><h3>'+paidTitle()+'</h3><span class="note">'+rows.length+' طالب · '+sumLbl+' XOF</span></div>'+
-    '<div class="stripe"><button class="small" data-act="paidPrint">طباعة</button><button class="primary small" data-act="paidPdf">تنزيل PDF</button></div></div>'+
+    '<div class="stripe"><button class="small" data-act="paidPrint">طباعة</button><button class="primary small" data-act="paidPdf">تنزيل PDF</button>'+(GSHEET_CLIENT_ID?'<button class="small" data-act="paidSheet">تصدير إلى Google Sheets</button>':'')+'</div></div>'+
     '<div class="pd-tabs"><button class="small'+(paidTab==='paid'?' primary':'')+'" data-act="paidTab" data-v="paid">المسددون</button><button class="small'+(paidTab==='unpaid'?' primary':'')+'" data-act="paidTab" data-v="unpaid">غير المسددين</button></div>'+
     '<div class="pd-bar"><select data-change="paidCls" aria-label="الصف">'+clsOpts+'</select><select data-change="paidMode" aria-label="نوع الفلترة">'+modeOpts+'</select></div>'+
     (rows.length?'<div class="scroll">'+paidTableMarkup(rows,'pd-tbl')+'</div>':'<span class="muted">'+empty+'</span>')+'</div>';
@@ -7520,6 +7554,7 @@ document.addEventListener('click',function(e){
     case 'paidTab': paidTab=a.dataset.v; paidMode=PAID_MODES[paidTab][0][0]; render(); break;
     case 'paidView': paidCls=a.dataset.id; paidTab=a.dataset.v||'paid'; paidMode=PAID_MODES[paidTab][0][0]; render(); setTimeout(()=>{const e=document.getElementById('paidPanel');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},60); break;
     case 'paidPdf': downloadPaidPdf(); break;
+    case 'paidSheet': paidToSheet(); break;
     case 'paidPrint': printPaid(); break;
     case 'clsMergeYes': clsMergeDo(); break;
     case 'clsCancel': clsDraft=null; render(); break;

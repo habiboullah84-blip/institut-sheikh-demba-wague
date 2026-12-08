@@ -2558,15 +2558,21 @@ async function buildPdfFromHtml(headHtml,tableHtml){
   try{
     const canvas=await html2canvas(box,{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:794});
     const pdf=new JS({unit:'mm',format:'a4',orientation:'portrait'});
-    const pxPerMm=canvas.width/210, pageHpx=Math.floor(297*pxPerMm);
-    let y=0,first=true;
-    while(y<canvas.height){
-      const h=Math.min(pageHpx,canvas.height-y);
+    // تقطيع الصفحات عند حدود الصفوف حتى لا ينقسم الاسم بين صفحتين
+    const br=box.getBoundingClientRect(), top0=br.top, boxH=br.height, k=canvas.height/boxH;
+    const PAGE=1100; // ارتفاع الصفحة A4 بوحدات CSS عند عرض 794px
+    const rowsEl=[...box.querySelectorAll('tr')].map(r=>{const b=r.getBoundingClientRect();return {t:b.top-top0,b:b.bottom-top0};});
+    const cuts=[0];let pageStart=0;
+    rowsEl.forEach(r=>{if(r.b-pageStart>PAGE&&r.t>pageStart){cuts.push(r.t);pageStart=r.t;}});
+    cuts.push(boxH);
+    let added=false;
+    for(let i=0;i<cuts.length-1;i++){
+      const y0=Math.round(cuts[i]*k), y1=Math.round(cuts[i+1]*k), h=y1-y0;
+      if(h<=0)continue;
       const part=document.createElement('canvas');part.width=canvas.width;part.height=h;
-      part.getContext('2d').drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
-      if(!first)pdf.addPage();first=false;
-      pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',0,0,210,h/pxPerMm);
-      y+=h;
+      part.getContext('2d').drawImage(canvas,0,y0,canvas.width,h,0,0,canvas.width,h);
+      if(added)pdf.addPage();added=true;
+      pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',0,0,210,h*210/canvas.width);
     }
     return pdf;
   }finally{box.remove();}
@@ -3208,32 +3214,12 @@ function printPaid(){
 async function downloadPaidPdf(){
   const rows=paidRows();
   if(!rows.length){setMsg('لا يوجد طلاب لتنزيلهم.','err');return render();}
-  const JS=(window.jspdf&&window.jspdf.jsPDF)||window.jsPDF;
-  if(!JS||typeof html2canvas!=='function')return printPaid();
-  const box=document.createElement('div');
-  box.style.cssText='position:absolute;top:0;left:0;width:794px;background:#fff;color:#111;font-family:Arial,Tahoma,sans-serif;direction:rtl;padding:32px;box-sizing:border-box;z-index:-1';
-  box.innerHTML='<style>.pdx table{width:100%;border-collapse:collapse;font-size:13px}.pdx th,.pdx td{border:1px solid #999;padding:6px 8px;text-align:start}.pdx th{background:#eee}</style>'+
-    '<div style="text-align:center;margin-bottom:16px">'+paidPrintHead(rows)+'</div><div class="pdx">'+paidTableMarkup(rows,'pdx-tbl')+'</div>';
-  document.body.appendChild(box);
   try{
-    const canvas=await html2canvas(box,{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:794});
-    const pdf=new JS({unit:'mm',format:'a4',orientation:'portrait'});
-    const pxPerMm=canvas.width/210, pageHpx=Math.floor(297*pxPerMm);
-    let y=0,first=true;
-    while(y<canvas.height){
-      const h=Math.min(pageHpx,canvas.height-y);
-      const part=document.createElement('canvas');part.width=canvas.width;part.height=h;
-      part.getContext('2d').drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
-      if(!first)pdf.addPage();first=false;
-      pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',0,0,210,h/pxPerMm);
-      y+=h;
-    }
-    const fname=(paidTab==='paid'?'المسددون':'غير-المسددين')+'-'+clsName(paidCls||CLASSES[0].id)+'-'+TODAY+'.pdf';
-    await savePdfFile(pdf,fname);
+    const pdf=await buildPdfFromHtml(paidPrintHead(rows),paidTableMarkup(rows,'pdx-tbl'));
+    if(!pdf)return printPaid();
+    await savePdfFile(pdf,(paidTab==='all'?'قائمة-الطلاب':paidTab==='paid'?'المسددون':'غير-المسددين')+'-'+clsName(paidCls||CLASSES[0].id)+'-'+TODAY+'.pdf');
     render();
-  }catch(e){
-    setMsg('تعذّر إنشاء ملف PDF، سيتم فتح نافذة الطباعة. اختر «حفظ كـ PDF».','err');render();printPaid();return;
-  }finally{box.remove();}
+  }catch(e){setMsg('تعذّر إنشاء ملف PDF، سيتم فتح نافذة الطباعة.','err');render();printPaid();}
 }
 function dashAnalyticsHtml(){
   const dates=Object.keys(D.att).sort();

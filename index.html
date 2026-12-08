@@ -2645,8 +2645,8 @@ async function paidXlsx(){
   const rows=paidRows();
   if(!rows.length){setMsg('لا يوجد طلاب لتصديرهم.','err');return render();}
   await exportXlsx((paidTab==='paid'?'المسددون':'غير-المسددين')+'-'+clsName(paidCls||CLASSES[0].id),
-    ['#','الاسم','الرقم','القسم','المستحق','المدفوع','المتبقي','آخر دفعة'],
-    rows.map((x,i)=>[i+1,x.s.name||'',String(x.s.id||''),clsName(x.s.cls),x.due,x.paid,x.rest,x.last||'']),'القائمة');
+    ['#','الاسم','الرقم','القسم','المستحق','المدفوع','المتبقي'].concat(paidTab==='all'?['الحالة']:[],['آخر دفعة']),
+    rows.map((x,i)=>[i+1,x.s.name||'',String(x.s.id||''),clsName(x.s.cls),x.due,x.paid,x.rest].concat(paidTab==='all'?[payStatus(x)]:[],[x.last||''])),'القائمة');
 }
 async function multiPdf(){
   const rows=multiRows();
@@ -3149,7 +3149,7 @@ async function paidToSheet(){
   }catch(e){setMsg('تعذّر التصدير إلى Google Sheets: '+(e.message||e),'err');render();}
 }
 let paidCls=null, paidTab='paid', paidMode='all_paid';
-const PAID_MODES={paid:[['all_paid','كل من دفع'],['full','مسدد بالكامل'],['partial','مسدد جزئيًا']],unpaid:[['owing','كل من عليه متبقٍ'],['zero','لم يدفع شيئًا']]};
+const PAID_MODES={paid:[['all_paid','كل من دفع'],['full','مسدد بالكامل'],['partial','مسدد جزئيًا']],unpaid:[['owing','كل من عليه متبقٍ'],['zero','لم يدفع شيئًا']],all:[['everyone','الجميع (مع الحالة)']]};
 function paidRows(){
   const cid=paidCls||(CLASSES[0]&&CLASSES[0].id);
   return D.students.filter(s=>s.cls===cid).map(s=>{
@@ -3157,6 +3157,7 @@ function paidRows(){
     const last=D.payments.filter(p=>p.sid===s.id).map(p=>p.date).sort().pop()||'';
     return {s,due,paid,rest,last};
   }).filter(x=>{
+    if(paidTab==='all')return x.due>0||x.paid>0;
     if(paidTab==='paid')return x.paid>0&&(paidMode==='all_paid'||(paidMode==='full'?x.rest<=0:x.rest>0));
     return x.rest>0&&(paidMode==='zero'?x.paid===0:true);
   }).sort((a,b)=>{
@@ -3165,11 +3166,14 @@ function paidRows(){
     return paidTab==='paid'?((b.paid-a.paid)||String(a.s.name||'').localeCompare(String(b.s.name||''),'ar')):((b.rest-a.rest)||String(a.s.name||'').localeCompare(String(b.s.name||''),'ar'));
   });
 }
-function paidTitle(){return paidTab==='paid'?'الطلاب المسددون':'الطلاب غير المسددين';}
+function paidTitle(){return paidTab==='all'?'قائمة الطلاب: المسددون وغير المسددين':paidTab==='paid'?'الطلاب المسددون':'الطلاب غير المسددين';}
+// حالة الطالب في القائمة الموحدة
+function payStatus(x){return x.due>0&&x.rest<=0?'مسدد بالكامل':x.paid>0?'مسدد جزئيًا':'لم يدفع';}
 function paidModeLabel(){const all=[...PAID_MODES.paid,...PAID_MODES.unpaid];return (all.find(m=>m[0]===paidMode)||[])[1]||'';}
 function paidTableMarkup(rows,cls){
-  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>القسم</th><th>المستحق</th><th>المدفوع</th><th>المتبقي</th><th>آخر دفعة</th></tr></thead><tbody>'+
-    rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.id)+'</td><td>'+esc(clsName(x.s.cls))+'</td><td class="num">'+fmt(x.due)+'</td><td class="num">'+fmt(x.paid)+'</td><td class="num">'+fmt(x.rest)+'</td><td>'+esc(x.last||'—')+'</td></tr>').join('')+
+  const st=paidTab==='all';
+  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>القسم</th><th>المستحق</th><th>المدفوع</th><th>المتبقي</th>'+(st?'<th>الحالة</th>':'')+'<th>آخر دفعة</th></tr></thead><tbody>'+
+    rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.id)+'</td><td>'+esc(clsName(x.s.cls))+'</td><td class="num">'+fmt(x.due)+'</td><td class="num">'+fmt(x.paid)+'</td><td class="num">'+fmt(x.rest)+'</td>'+(st?'<td>'+payStatus(x)+'</td>':'')+'<td>'+esc(x.last||'—')+'</td></tr>').join('')+
     '</tbody></table>';
 }
 function paidPanelHtml(){
@@ -3178,17 +3182,17 @@ function paidPanelHtml(){
   const rows=paidRows();
   const clsOpts=CLASSES.map(c=>'<option value="'+c.id+'"'+(c.id===cid?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('');
   const modeOpts=PAID_MODES[paidTab].map(([v,l])=>'<option value="'+v+'"'+(paidMode===v?' selected':'')+'>'+l+'</option>').join('');
-  const sumLbl=paidTab==='paid'?'إجمالي المدفوع '+fmt(sumOf(rows,x=>x.paid)):'إجمالي المتبقي '+fmt(sumOf(rows,x=>x.rest));
-  const empty=paidTab==='paid'?'لا يوجد طلاب مسددون في هذا القسم بعد.':'لا يوجد طلاب غير مسددين في هذا القسم.';
+  const sumLbl=paidTab==='unpaid'?'إجمالي المتبقي '+fmt(sumOf(rows,x=>x.rest)):'إجمالي المدفوع '+fmt(sumOf(rows,x=>x.paid));
+  const empty=paidTab==='paid'?'لا يوجد طلاب مسددون في هذا القسم بعد.':paidTab==='all'?'لا توجد مستحقات مسجلة في هذا القسم.':'لا يوجد طلاب غير مسددين في هذا القسم.';
   return '<div id="paidPanel" class="pd-panel"><div class="head"><div><h3>'+paidTitle()+'</h3><span class="note">'+rows.length+' طالب · '+sumLbl+' XOF</span></div>'+
     '<div class="stripe"><button class="small" data-act="paidPrint">طباعة</button><button class="primary small" data-act="paidPdf">تنزيل PDF</button><button class="small" data-act="paidXlsx">تنزيل Excel</button>'+(GSHEET_CLIENT_ID?'<button class="small" data-act="paidSheet">تصدير إلى Google Sheets</button>':'')+'</div></div>'+
-    '<div class="pd-tabs"><button class="small'+(paidTab==='paid'?' primary':'')+'" data-act="paidTab" data-v="paid">المسددون</button><button class="small'+(paidTab==='unpaid'?' primary':'')+'" data-act="paidTab" data-v="unpaid">غير المسددين</button></div>'+
+    '<div class="pd-tabs"><button class="small'+(paidTab==='paid'?' primary':'')+'" data-act="paidTab" data-v="paid">المسددون</button><button class="small'+(paidTab==='unpaid'?' primary':'')+'" data-act="paidTab" data-v="unpaid">غير المسددين</button><button class="small'+(paidTab==='all'?' primary':'')+'" data-act="paidTab" data-v="all">الكل في قائمة واحدة</button></div>'+
     '<div class="pd-bar"><select data-change="paidCls" aria-label="الصف">'+clsOpts+'</select><select data-change="paidMode" aria-label="نوع الفلترة">'+modeOpts+'</select><select data-change="paidSort" aria-label="الترتيب">'+[['amount','ترتيب: حسب المبلغ'],['name','ترتيب: حسب الاسم (أ-ي)'],['id','ترتيب: حسب الرقم']].map(([v,l])=>'<option value="'+v+'"'+(paidSort===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
     (rows.length?'<div class="scroll">'+paidTableMarkup(rows,'pd-tbl')+'</div>':'<span class="muted">'+empty+'</span>')+'</div>';
 }
 function paidPrintHead(rows){
-  const sum=paidTab==='paid'?sumOf(rows,x=>x.paid):sumOf(rows,x=>x.rest);
-  return '<b>'+esc(PS.arName)+'</b><h2>'+paidTitle()+' — '+esc(clsName(paidCls||CLASSES[0].id))+'</h2><span>'+esc(paidModeLabel())+' · عدد الطلاب: '+rows.length+' · '+(paidTab==='paid'?'إجمالي المدفوع':'إجمالي المتبقي')+': '+fmt(sum)+' XOF · '+esc(TODAY)+'</span>';
+  const sum=paidTab==='unpaid'?sumOf(rows,x=>x.rest):sumOf(rows,x=>x.paid);
+  return '<b>'+esc(PS.arName)+'</b><h2>'+paidTitle()+' — '+esc(clsName(paidCls||CLASSES[0].id))+'</h2><span>'+esc(paidModeLabel())+' · عدد الطلاب: '+rows.length+' · '+(paidTab==='unpaid'?'إجمالي المتبقي':'إجمالي المدفوع')+': '+fmt(sum)+' XOF · '+esc(TODAY)+'</span>';
 }
 function printPaid(){
   const rows=paidRows();
@@ -3248,7 +3252,7 @@ function dashAnalyticsHtml(){
     const pr=avgs.length?Math.round(avgs.filter(x=>x>=10).length/avgs.length*100):null;
     return '<article class="pa-card"><div class="pa-top"><b>'+esc(t(c.ar,c.fr))+'</b><span class="pill">'+list.length+' طالبًا</span></div>'+
       meter('التحصيل المالي',col)+meter('حضور آخر يوم',att)+meter('نسبة النجاح',pr)+
-      '<div class="stripe" style="margin-top:12px;flex-wrap:wrap"><button class="small" data-act="paidView" data-id="'+esc(c.id)+'" data-v="paid">عرض المسددين</button><button class="small" data-act="paidView" data-id="'+esc(c.id)+'" data-v="unpaid">عرض غير المسددين</button></div></article>';
+      '<div class="stripe" style="margin-top:12px;flex-wrap:wrap"><button class="small" data-act="paidView" data-id="'+esc(c.id)+'" data-v="paid">عرض المسددين</button><button class="small" data-act="paidView" data-id="'+esc(c.id)+'" data-v="unpaid">عرض غير المسددين</button><button class="small" data-act="paidView" data-id="'+esc(c.id)+'" data-v="all">الكل في قائمة واحدة</button></div></article>';
   }).join('');
   if(!cards)return '';
   return '<section class="card"><div class="head"><div><h2>تحليلات الأداء حسب القسم</h2><span class="note">آخر يوم حضور مسجّل: '+(last||'—')+'</span></div></div><div class="pa-grid">'+cards+'</div>'+paidPanelHtml()+'</section>';

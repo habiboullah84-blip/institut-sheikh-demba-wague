@@ -2383,6 +2383,7 @@ function quickEditHtml(){
     const classFee=baseFeeFor(s.cls,s.gender);
     form='<div class="qk-form"><div class="qk-title"><b>'+esc(s.name)+'</b><span class="muted">'+esc(clsName(s.cls))+' · '+esc(s.id)+'</span></div>'+
      '<div class="row"><label class="f">الاسم الكامل<input id="qkName" maxlength="60" value="'+esc(s.name)+'"'+dis()+'></label>'+
+     '<label class="f">الجنس<select id="qkGender"'+dis()+'><option value="">—</option><option'+(s.gender==='ذكر'?' selected':'')+'>ذكر</option><option'+(s.gender==='أنثى'?' selected':'')+'>أنثى</option></select></label>'+
      '<label class="f">الرسوم السنوية (XOF)<input id="qkFee" type="number" inputmode="numeric" min="0" step="1" value="'+(own?esc(String(s.feeOverride)):'')+'" placeholder="'+esc(String(classFee))+'"'+dis()+'></label>'+
      '<label class="f">سبب تغيير الرسوم<input id="qkWhy" maxlength="120" placeholder="مطلوب عند تغيير الرسوم"'+dis()+'></label></div>'+
      '<div class="stripe" style="margin-top:10px"><button class="primary" data-act="qkSave"'+dis()+'>حفظ</button><button data-act="qkClose">إغلاق</button></div>'+
@@ -2395,20 +2396,21 @@ function quickEditHtml(){
 async function quickSave(){
   const s=quickSid?student(quickSid):null;
   if(!s)return;
-  const name=$('#qkName').value.trim(), raw=$('#qkFee').value.trim(), why=$('#qkWhy').value.trim();
+  const name=$('#qkName').value.trim(), raw=$('#qkFee').value.trim(), why=$('#qkWhy').value.trim(), gender=$('#qkGender').value;
   if(name.length<3){setMsg('أدخل الاسم الكامل (3 أحرف على الأقل).','err');return render();}
   const val=raw===''?null:Math.round(Number(raw));
   if(val!==null&&(Number.isNaN(val)||val<0)){setMsg('أدخل مبلغًا صحيحًا.','err');return render();}
   const own=s.feeOverride!=null&&s.feeOverride!=='';
   const oldVal=own?Number(s.feeOverride):null;
-  const feeChanged=val!==oldVal, nameChanged=s.name!==name;
-  if(!feeChanged&&!nameChanged){setMsg('لا يوجد تغيير للحفظ.','ok');return render();}
+  const feeChanged=val!==oldVal, nameChanged=s.name!==name, genderChanged=(s.gender||'')!==gender;
+  if(!feeChanged&&!nameChanged&&!genderChanged){setMsg('لا يوجد تغيير للحفظ.','ok');return render();}
   if(feeChanged&&!why){setMsg('اكتب سبب تغيير الرسوم.','err');return render();}
-  const upd={name};
+  const upd={name,gender};
   if(feeChanged){upd.feeOverride=val;upd.feeOverrideReason=why;}
   const ok=await guardedWrite('stu:'+s.id,()=>DB.collection('students').doc(s.id).update(upd));
   if(ok){
     if(nameChanged)await logFee(s.id,'تعديل اسم الطالب: '+s.name+' ← '+name,0,'');
+    if(genderChanged)await logFee(s.id,'تغيير الجنس: '+(s.gender||'غير محدد')+' ← '+(gender||'غير محدد'),0,'');
     if(feeChanged)await logFee(s.id,val===null?'إعادة الرسوم السنوية إلى مبلغ القسم':'تعديل الرسوم السنوية',val===null?baseFeeFor(s.cls,s.gender):val,why);
     setMsg('تم حفظ الاسم والرسوم.','ok');
   }

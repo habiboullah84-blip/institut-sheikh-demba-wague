@@ -105,6 +105,11 @@
 .mc-chip.on{background:#E7F4EE;border-color:#12B76A}
 .mc-chip input{width:18px;height:18px}
 .mc-sub{margin-top:16px;padding-top:10px;border-top:1px solid #EFEBDD}
+.qk-list{display:grid;gap:6px;margin-top:8px}
+.qk-item{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;text-align:start;padding:10px 12px;border:1px solid #E6E0CF;border-radius:12px;background:#fff;min-height:44px;cursor:pointer}
+.qk-form{margin-top:14px;padding-top:12px;border-top:1px solid #EFEBDD}
+.qk-title{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+.qk-title b{font-size:17px}
 .pd-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .pd-bar select{min-height:42px;border-radius:12px}
 .pd-tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
@@ -2360,9 +2365,58 @@ function studentTable(){
   rows.map(s=>{const r=restOf(s.id);return '<tr><td><input type="checkbox" data-stusel="'+esc(s.id)+'"'+(stuSel.has(s.id)?' checked':'')+' aria-label="تحديد '+esc(s.name)+'"></td><td>'+avatar(s)+'</td><td class="num">'+esc(s.id)+'</td><td>'+esc(s.name)+(s.gender==='أنثى'?' <span class="pill ok">الطالبة</span>':s.gender==='ذكر'?' <span class="pill">الطالب</span>':'')+(s.inactive?' <span class="pill warn">غير نشط</span>':'')+'</td><td>'+esc(clsName(s.cls))+(secOf(s)?' · شعبة '+esc(secOf(s)):'')+'</td><td>'+esc(s.guardian)+'</td><td class="num" dir="ltr">'+esc(s.phone)+'</td><td><span class="pill '+(r===0?'ok':'warn')+'">'+(r===0?'مسدّدة':'متبقي '+fmt(r))+'</span></td><td><div class="stripe"><button class="small" data-sel="'+esc(s.id)+'">الحساب</button><button class="small" data-reg="'+esc(s.id)+'">استمارة</button><button class="small" data-act="stuEdit" data-id="'+esc(s.id)+'"'+dis()+'>تعديل</button></div></td></tr>';}).join('')+
   '</tbody></table>';
 }
+// بحث سريع وتعديل الاسم والرسوم
+let quickQ='', quickSid=null;
+function quickResults(){
+  const q=quickQ.trim().toLowerCase();
+  if(!q)return '';
+  const list=D.students.filter(s=>String(s.name||'').toLowerCase().includes(q)||String(s.id||'').toLowerCase().includes(q)).slice(0,8);
+  if(!list.length)return '<p class="muted">لا يوجد طالب مطابق.</p>';
+  return '<div class="qk-list">'+list.map(s=>'<button class="qk-item" data-act="qkPick" data-id="'+esc(s.id)+'"><b>'+esc(s.name)+'</b><span class="muted">'+esc(clsName(s.cls))+' · '+esc(s.id)+'</span></button>').join('')+'</div>';
+}
+window.__qk=function(v){quickQ=v;const r=$('#qkRes');if(r)r.innerHTML=quickResults();};
+function quickEditHtml(){
+  const s=quickSid?student(quickSid):null;
+  let form='';
+  if(s){
+    const own=s.feeOverride!=null&&s.feeOverride!=='';
+    const classFee=baseFeeFor(s.cls,s.gender);
+    form='<div class="qk-form"><div class="qk-title"><b>'+esc(s.name)+'</b><span class="muted">'+esc(clsName(s.cls))+' · '+esc(s.id)+'</span></div>'+
+     '<div class="row"><label class="f">الاسم الكامل<input id="qkName" maxlength="60" value="'+esc(s.name)+'"'+dis()+'></label>'+
+     '<label class="f">الرسوم السنوية (XOF)<input id="qkFee" type="number" inputmode="numeric" min="0" step="1" value="'+(own?esc(String(s.feeOverride)):'')+'" placeholder="'+esc(String(classFee))+'"'+dis()+'></label>'+
+     '<label class="f">سبب تغيير الرسوم<input id="qkWhy" maxlength="120" placeholder="مطلوب عند تغيير الرسوم"'+dis()+'></label></div>'+
+     '<div class="stripe" style="margin-top:10px"><button class="primary" data-act="qkSave"'+dis()+'>حفظ</button><button data-act="qkClose">إغلاق</button></div>'+
+     '<span class="note">اترك الرسوم فارغة لاستعمال رسم القسم ('+fmt(classFee)+' XOF).</span></div>';
+  }
+  return '<section class="card qk-card"><div class="head"><div><h2>بحث سريع وتعديل</h2><span class="note">ابحث بالاسم أو الرقم، ثم عدّل الاسم والرسوم مباشرة</span></div></div>'+
+   '<input type="search" id="qkQ" value="'+esc(quickQ)+'" placeholder="اكتب اسم الطالب أو رقمه" oninput="window.__qk&&window.__qk(this.value)" autocomplete="off" style="width:100%;min-height:44px;margin-top:8px">'+
+   '<div id="qkRes">'+quickResults()+'</div>'+form+'</section>';
+}
+async function quickSave(){
+  const s=quickSid?student(quickSid):null;
+  if(!s)return;
+  const name=$('#qkName').value.trim(), raw=$('#qkFee').value.trim(), why=$('#qkWhy').value.trim();
+  if(name.length<3){setMsg('أدخل الاسم الكامل (3 أحرف على الأقل).','err');return render();}
+  const val=raw===''?null:Math.round(Number(raw));
+  if(val!==null&&(Number.isNaN(val)||val<0)){setMsg('أدخل مبلغًا صحيحًا.','err');return render();}
+  const own=s.feeOverride!=null&&s.feeOverride!=='';
+  const oldVal=own?Number(s.feeOverride):null;
+  const feeChanged=val!==oldVal, nameChanged=s.name!==name;
+  if(!feeChanged&&!nameChanged){setMsg('لا يوجد تغيير للحفظ.','ok');return render();}
+  if(feeChanged&&!why){setMsg('اكتب سبب تغيير الرسوم.','err');return render();}
+  const upd={name};
+  if(feeChanged){upd.feeOverride=val;upd.feeOverrideReason=why;}
+  const ok=await guardedWrite('stu:'+s.id,()=>DB.collection('students').doc(s.id).update(upd));
+  if(ok){
+    if(nameChanged)await logFee(s.id,'تعديل اسم الطالب: '+s.name+' ← '+name,0,'');
+    if(feeChanged)await logFee(s.id,val===null?'إعادة الرسوم السنوية إلى مبلغ القسم':'تعديل الرسوم السنوية',val===null?baseFeeFor(s.cls,s.gender):val,why);
+    setMsg('تم حفظ الاسم والرسوم.','ok');
+  }
+  render();
+}
 function vStudents(){
   return '<header class="head"><div><h1>'+t('الطلاب','Élèves')+'</h1><span class="muted">'+D.students.length+' طالبًا مسجلًا</span></div>'+studentsToolbar()+'</header>'+
-  banner()+msgHtml()+
+  banner()+msgHtml()+quickEditHtml()+
   genderSummaryHtml()+sectionSummaryHtml()+trashHtml()+multiClsHtml()+'<section class="card" id="stuList" style="order:1"><div class="row">'+
     '<label class="f">بحث بالاسم أو الرقم<input type="search" id="stuQ" value="'+esc(stuQ)+'" placeholder="مثال: ETU-2026-0001" oninput="window.__q&&window.__q(this.value)"></label>'+
     '<label class="f">القسم<select data-change="stuCls"><option value="all">كل الأقسام</option>'+CLASSES.map(c=>'<option value="'+c.id+'"'+(stuCls===c.id?' selected':'')+'>'+esc(t(c.ar,c.fr))+'</option>').join('')+'</select></label>'+
@@ -7783,6 +7837,9 @@ document.addEventListener('click',function(e){
     case 'stuEdit': {const s=student(a.dataset.id);if(s){stuDraft={id:s.id,name:s.name,cls:s.cls,sec:s.sec||'',guardian:s.guardian||'',phone:s.phone==='—'?'':(s.phone||''),gender:s.gender||'',username:s.username||''};render();}break;}
     case 'stuSave': saveStuEdit(); break;
     case 'stuCancel': stuDraft=null; render(); break;
+    case 'qkPick': quickSid=a.dataset.id; render(); break;
+    case 'qkSave': quickSave(); break;
+    case 'qkClose': quickSid=null; quickQ=''; render(); break;
     case 'invPdf': downloadInvoice('pdf'); break;
     case 'invPng': downloadInvoice('png'); break;
     case 'trPdf': downloadTreasury('pdf'); break;

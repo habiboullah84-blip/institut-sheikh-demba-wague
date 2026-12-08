@@ -2356,7 +2356,7 @@ function avatar(s){return s&&s.photo?'<img class="av" alt="" src="'+s.photo+'">'
 function photoEditHtml(sid){const s=student(sid);return '<div class="row" style="align-items:center">'+avatar(s)+'<label class="small btn" style="min-height:36px">تغيير صورة الطالب<input type="file" accept="image/*" data-photo="'+esc(sid)+'" hidden'+dis()+'></label>'+(s&&s.photo?'<button class="small" data-act="photoDel" data-sid="'+esc(sid)+'"'+dis()+'>حذف الصورة</button>':'')+'</div>';}
 function studentTable(){
   const q=stuQ.trim().toLowerCase();
-  const rows=D.students.filter(s=>(stuCls==='all'||s.cls===stuCls)&&(stuGender==='all'||(stuGender==='none'?!s.gender:(s.gender||'')===stuGender))&&(stuSec==='all'||(stuSec==='none'?secOf(s)==='':secOf(s)===stuSec))&&(stuStatus==='all'||(stuStatus==='inactive')===!!s.inactive)&&(!q||s.name.toLowerCase().includes(q)||s.id.toLowerCase().includes(q)))
+  const rows=D.students.filter(s=>(stuCls==='all'||s.cls===stuCls)&&(stuGender==='all'||(stuGender==='none'?!s.gender:(s.gender||'')===stuGender))&&(stuSec==='all'||(stuSec==='none'?secOf(s)==='':secOf(s)===stuSec))&&(stuStatus==='all'||(stuStatus==='inactive')===!!s.inactive)&&(!q||matchStu(s,q)))
     .sort((a,b)=>{const f=x=>String(x.name).trim().split(/\s+/)[0]||'';const r=f(a).localeCompare(f(b),'ar')||String(a.name).localeCompare(String(b.name),'ar');return stuSort==='za'?-r:r;});
   lastStuRows=rows;
   if(!D.students.length)return '<div class="empty"><span>لا يوجد طلاب بعد.</span><span class="note">أضف أول طالب من النموذج أسفل الصفحة.</span></div>';
@@ -2365,16 +2365,23 @@ function studentTable(){
   rows.map(s=>{const r=restOf(s.id);return '<tr><td><input type="checkbox" data-stusel="'+esc(s.id)+'"'+(stuSel.has(s.id)?' checked':'')+' aria-label="تحديد '+esc(s.name)+'"></td><td>'+avatar(s)+'</td><td class="num">'+esc(s.id)+'</td><td>'+esc(s.name)+(s.gender==='أنثى'?' <span class="pill ok">الطالبة</span>':s.gender==='ذكر'?' <span class="pill">الطالب</span>':'')+(s.inactive?' <span class="pill warn">غير نشط</span>':'')+'</td><td>'+esc(clsName(s.cls))+(secOf(s)?' · شعبة '+esc(secOf(s)):'')+'</td><td>'+esc(s.guardian)+'</td><td class="num" dir="ltr">'+esc(s.phone)+'</td><td><span class="pill '+(r===0?'ok':'warn')+'">'+(r===0?'مسدّدة':'متبقي '+fmt(r))+'</span></td><td><div class="stripe"><button class="small" data-sel="'+esc(s.id)+'">الحساب</button><button class="small" data-reg="'+esc(s.id)+'">استمارة</button><button class="small" data-act="stuEdit" data-id="'+esc(s.id)+'"'+dis()+'>تعديل</button></div></td></tr>';}).join('')+
   '</tbody></table>';
 }
+// تطبيع النص العربي للبحث: يتجاهل التشكيل، ويوحّد أشكال الألف والياء والتاء المربوطة
+function normAr(x){return String(x||'').toLowerCase().replace(/[ً-ٰٟ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/\s+/g,' ').trim();}
+// كل كلمة مكتوبة يجب أن تظهر في الاسم أو الرقم، بأي ترتيب
+function matchStu(s,q){
+  const hay=normAr(s.name)+' '+normAr(s.id);
+  return normAr(q).split(' ').filter(Boolean).every(w=>hay.includes(w));
+}
 // بحث سريع وتعديل الاسم والرسوم
 let quickQ='', quickSid=null;
 function quickResults(){
-  const q=quickQ.trim().toLowerCase();
-  if(!q)return '';
-  const list=D.students.filter(s=>String(s.name||'').toLowerCase().includes(q)||String(s.id||'').toLowerCase().includes(q)).slice(0,8);
+  if(!quickQ.trim())return '';
+  const list=D.students.filter(s=>matchStu(s,quickQ)).slice(0,12);
   if(!list.length)return '<p class="muted">لا يوجد طالب مطابق.</p>';
   return '<div class="qk-list">'+list.map(s=>'<button class="qk-item" data-act="qkPick" data-id="'+esc(s.id)+'"><b>'+esc(s.name)+'</b><span class="muted">'+esc(clsName(s.cls))+' · '+esc(s.id)+'</span></button>').join('')+'</div>';
 }
 window.__qk=function(v){quickQ=v;const r=$('#qkRes');if(r)r.innerHTML=quickResults();};
+window.__qkEnter=function(e){if(e.key!=='Enter')return;e.preventDefault();const f=document.querySelector('#qkRes .qk-item');if(f){quickSid=f.dataset.id;quickQ='';render();}};
 function quickEditHtml(){
   const s=quickSid?student(quickSid):null;
   let form='';
@@ -2390,7 +2397,7 @@ function quickEditHtml(){
      '<span class="note">اترك الرسوم فارغة لاستعمال رسم القسم ('+fmt(classFee)+' XOF).</span></div>';
   }
   return '<section class="card qk-card"><div class="head"><div><h2>بحث سريع وتعديل</h2><span class="note">ابحث بالاسم أو الرقم، ثم عدّل الاسم والرسوم مباشرة</span></div></div>'+
-   '<input type="search" id="qkQ" value="'+esc(quickQ)+'" placeholder="اكتب اسم الطالب أو رقمه" oninput="window.__qk&&window.__qk(this.value)" autocomplete="off" style="width:100%;min-height:44px;margin-top:8px">'+
+   '<input type="search" id="qkQ" value="'+esc(quickQ)+'" placeholder="اكتب اسم الطالب أو رقمه" oninput="window.__qk&&window.__qk(this.value)" onkeydown="window.__qkEnter&&window.__qkEnter(event)" autocomplete="off" style="width:100%;min-height:44px;margin-top:8px">'+
    '<div id="qkRes">'+quickResults()+'</div>'+form+'</section>';
 }
 async function quickSave(){

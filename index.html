@@ -2794,8 +2794,8 @@ function vFees(){
      '<label class="f">طريقة الدفع<select id="payMethod"'+dis()+'>'+PAY_METHODS.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select></label>'+
      '<label class="f">التاريخ<input type="date" id="payDate" value="'+TODAY+'"'+dis()+'></label></div>'+
      '<div class="row"><button class="primary" data-act="pay"'+dis()+(rest<=0?' disabled':'')+'>تسجيل الدفعة وإصدار الإيصال</button></div>';
-    acct+='<h2>سجل الدفعات</h2><div class="scroll"><table><thead><tr><th>الإيصال</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>سجّلها</th></tr></thead><tbody>'+
-     (hist.length?hist.map(p=>'<tr><td class="num">'+esc(p.no)+'</td><td class="num">'+esc(p.date)+'</td><td class="num">'+fmt(p.amt)+'</td><td>'+esc(p.method)+'</td><td class="muted"><span data-uid="'+esc(p.byId||'')+'">—</span></td></tr>').join(''):'<tr><td colspan="5" class="muted">لا توجد دفعات لهذا الطالب بعد</td></tr>')+'</tbody></table></div>';
+    acct+='<h2>سجل الدفعات</h2><div class="scroll"><table><thead><tr><th>الإيصال</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>سجّلها</th><th>تراجع</th></tr></thead><tbody>'+
+     (hist.length?hist.map(p=>'<tr><td class="num">'+esc(p.no)+'</td><td class="num">'+esc(p.date)+'</td><td class="num">'+fmt(p.amt)+'</td><td>'+esc(p.method)+'</td><td class="muted"><span data-uid="'+esc(p.byId||'')+'">—</span></td>'+undoCellHtml(p)+'</tr>').join(''):'<tr><td colspan="5" class="muted">لا توجد دفعات لهذا الطالب بعد</td></tr>')+'</tbody></table></div>';
     adjust=statementHtml(sel,b)+instHtml(sel,b,paid)+(printKind==='reg'?regSheetHtml(sel):invoiceSection(sel,b,paid,rest));
     if(last){
       receipt='<div class="receipt" aria-label="معاينة الإيصال">'+headHtml()+
@@ -2812,6 +2812,26 @@ function vFees(){
   '<aside style="flex:2 1 300px;min-width:0;display:flex;flex-direction:column;gap:12px">'+(receipt||'<div class="card muted">يظهر الإيصال هنا بعد تسجيل أي دفعة.</div>')+'</aside></div>'+dashAnalyticsHtml();
 }
 
+// تراجع عن تسديد (حذف الإيصال) مع سبب مكتوب، وتأكيد من خطوتين
+let undoNo=null;
+function undoCellHtml(p){
+  if(undoNo!==p.no)return '<td><button class="small" data-act="undoAsk" data-no="'+esc(p.no)+'"'+dis()+'>تراجع</button></td>';
+  return '<td><div class="stripe"><input id="undoWhy" placeholder="سبب التراجع (مطلوب)" maxlength="120" style="min-width:160px"'+dis()+'><button class="primary small" data-act="undoConfirm" data-no="'+esc(p.no)+'"'+dis()+'>تأكيد التراجع</button><button class="small" data-act="undoCancel">إلغاء</button></div></td>';
+}
+async function undoPay(no){
+  const p=D.payments.find(x=>x.no===no);
+  if(!p){undoNo=null;return render();}
+  const why=(($('#undoWhy')||{}).value||'').trim();
+  if(why.length<3){setMsg('اكتب سبب التراجع (3 أحرف على الأقل).','err');return render();}
+  const ok=await guardedWrite('pay:'+no,()=>DB.collection('payments').doc(no).delete());
+  if(ok){
+    await logFee(p.sid,'تراجع عن تسديد الإيصال '+no,p.amt,why);
+    journal('تراجع تسديد '+fmt(p.amt)+' XOF من '+nameOf(p.sid)+' · '+no+' · '+why);
+    if(lastRecNo===no)lastRecNo=null;
+    undoNo=null;setMsg('تم التراجع عن التسديد وحذف الإيصال '+no+'.','ok');
+  }
+  render();
+}
 function invoiceSection(sel,b,paid,rest){
   const extras=D.charges.filter(c=>c.sid===sel.id).sort((x,y)=>(x.createdAt||0)-(y.createdAt||0));
   const pays=D.payments.filter(p=>p.sid===sel.id).sort((x,y)=>(x.createdAt||0)-(y.createdAt||0));
@@ -7850,6 +7870,9 @@ document.addEventListener('click',function(e){
     case 'qkPick': quickSid=a.dataset.id; render(); break;
     case 'qkSave': quickSave(); break;
     case 'qkClose': quickSid=null; quickQ=''; render(); break;
+    case 'undoAsk': undoNo=a.dataset.no; render(); break;
+    case 'undoCancel': undoNo=null; render(); break;
+    case 'undoConfirm': undoPay(a.dataset.no); break;
     case 'invPdf': downloadInvoice('pdf'); break;
     case 'invPng': downloadInvoice('png'); break;
     case 'trPdf': downloadTreasury('pdf'); break;

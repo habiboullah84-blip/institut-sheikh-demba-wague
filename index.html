@@ -4614,6 +4614,18 @@ let impDraft=null, impMode='file', impDefCls='', impResult=null;
 const genderOf=v=>{const k=nrm(v);if(/^(ذكر|ولد|male|homme|m)$/.test(k))return 'ذكر';if(/^(انثي|بنت|female|femme|f)$/.test(k))return 'أنثى';return null;};
 const nrm=v=>String(v||'').replace(/[ً-ْـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[ؤئ]/g,'ي').replace(/[()\s\- .]/g,'').toLowerCase();
 const clsOf=v=>{const k=nrm(v);if(!k)return null;return CLASSES.find(x=>x.id===String(v).trim()||nrm(x.ar)===k||nrm(x.fr)===k)||null;};
+// مطابقة مرنة للقسم: تتجاهل كلمات مثل «الصف» و«المستوى» و«قسم»، وتقبل الاختلافات البسيطة (التحضير / المستوى التحضيري)
+function clsCore(v){
+  return String(v||'').replace(/[ً-ْـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[()\-.،]/g,' ').toLowerCase().trim().split(/\s+/).map(t=>t.replace(/^ال/,'')).filter(t=>t&&!['صف','مستوي','قسم','فصل'].includes(t)).map(t=>t.replace(/[ةه]$/,'').replace(/ي$/,'')).join(' ');
+}
+function clsOfLoose(v){
+  const exact=clsOf(v);
+  if(exact)return exact;
+  const a=clsCore(v);
+  if(!a)return null;
+  const hits=CLASSES.filter(c=>{const b=clsCore(c.ar);return b&&(a===b||(a.length>=4&&b.length>=4&&(a.includes(b)||b.includes(a))));});
+  return hits.length===1?hits[0]:null;
+}
 
 function importCardHtml(){
   const act=impResult?2:(impDraft?1:0);
@@ -4702,7 +4714,7 @@ function importFromText(text){
       gender=col.gender>=0?c[col.gender]||'':'';
     }else{
       // no header: take the first Arabic word group as the name, skip class/status cells
-      const isClass=v=>!!clsOf(v);
+      const isClass=v=>!!clsOfLoose(v);
       const arName=v=>/[؀-ۿ]/.test(v)&&!/\d/.test(v)&&v.replace(/[^؀-ۿ]/g,'').length>=3&&!isClass(v)&&!genderOf(v)&&!/نشط/.test(v);
       name=c.find(arName)||c.find(v=>/[A-Za-z]{3,}/.test(v)&&!/\d/.test(v))||'';
       phone=c.find(v=>/^\+?[\d\s]{7,}$/.test(v))||'';
@@ -4710,7 +4722,7 @@ function importFromText(text){
       gender=c.find(v=>genderOf(v))||'';
     }
     if(name.replace(/\s/g,'').length<3){bad.push({line,why:'الاسم غير موجود في السطر'});return;}
-    const found=cls?clsOf(cls):CLASSES.find(x=>x.id===impDefCls);
+    const found=cls?clsOfLoose(cls):CLASSES.find(x=>x.id===impDefCls);
     if(!found){bad.push({line,why:cls?'القسم غير معروف: '+cls:'لا يوجد قسم في السطر. اختر الفصل الافتراضي'});return;}
     if(gender&&!genderOf(gender)){bad.push({line,why:'الجنس غير معروف (اكتب ذكر أو أنثى): '+gender});return;}
     rows.push({name:name.trim(),guardian:guardian.trim()||'غير مسجل',phone:phone.trim()||'—',cls:found.id,gender:genderOf(gender)||''});

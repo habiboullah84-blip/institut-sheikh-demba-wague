@@ -4687,7 +4687,10 @@ async function importFile(file){
 }
 function importFromText(text){
   if(!text.trim()){setMsg('لم يُعثر على نص في الملف. الملف الممسوح ضوئيًا لا يمكن قراءته.','err');return render();}
-  const lines=text.replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim());
+  // تنظيف النص القادم من Word وExcel: محارف الاتجاه والمسافات الخاصة، وترقيم الأسطر مثل «58. الاسم» أو «58<TAB>الاسم»
+  const lines=text.replace(/^﻿/,'').replace(/[  ‎‏‪-‮]/g,' ').split(/\r?\n/)
+    .map(l=>l.replace(/^\s*\d{1,4}\s*[.\-)\]:،]\s+/,'').replace(/^\s*\d{1,4}\t/,'').replace(/^\s*[•·*\-–]\s+/,'').trim())
+    .filter(l=>l);
   const sep=[';','\t',','].reduce((x,c)=>lines[0].split(c).length>lines[0].split(x).length?c:x,';');
   const parsed=lines.map(l=>parseCsvLine(l,sep)).filter(c=>c.some(v=>v));
   // column positions from a header row (الاسم، ولي الأمر، الهاتف، القسم)
